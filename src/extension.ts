@@ -1,0 +1,130 @@
+import * as fs from 'fs';
+import * as vscode from 'vscode';
+import { ConfigManager } from './config';
+import { Credentials } from './creds';
+import { ConnectionPool } from './pool';
+import { OwnershipService } from './ownership';
+import { HookRunner } from './hooks';
+import { TransferService } from './transfer';
+import { WatcherManager } from './watcher';
+import { StatusBar } from './statusBar';
+import { RemoteExplorer } from './explorer';
+import { SftpFileSystemProvider } from './fsProvider';
+import { registerCommands } from './commands';
+import { initLogger, log } from './logger';
+import * as ops from './sftpOps';
+
+let pool: ConnectionPool | undefined;
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  initLogger(context);
+
+  const configs = new ConfigManager(context);
+  const creds = new Credentials(context);
+  pool = new ConnectionPool(creds);
+  const ownership = new OwnershipService(pool);
+  const hooks = new HookRunner(pool);
+  const transfer = new TransferService(pool, ownership, hooks);
+  const watchers = new WatcherManager(transfer);
+  const statusBar = new StatusBar(context);
+  const explorer = new RemoteExplorer(configs, pool, transfer);
+  const fsProvider = new SftpFileSystemProvider(configs, pool, ownership);
+
+  context.subscriptions.push(
+    watchers,
+    vscode.workspace.registerFileSystemProvider('sftp', fsProvider, { isCaseSensitive: true }),
+    vscode.window.createTreeView('sftpExplorer', {
+      treeDataProvider: explorer,
+      dragAndDropController: explorer,
+      showCollapseAll: true,
+    }),
+  );
+
+  registerCommands(context, { configs, creds, pool, transfer, explorer, ownership });
+
+  let activeTransfers = 0;
+  context.subscriptions.push(
+    transfer.onDidChangeActivity((count) => {
+      activeTransfers = count;
+      statusBar.update(configs, count);
+    }),
+    configs.onDidChange(() => {
+      ownership.clearCache();
+      watchers.setup(configs.profiles);
+      statusBar.update(configs, activeTransfers);
+      explorer.refresh();
+    }),
+  );
+
+  // Konfigurationsdatei beobachten und bei Änderungen neu laden
+  const reload = (): void => {
+    void pool?.disconnectAll().then(() => configs.reload());
+  };
+  const configWatcher = vscode.workspace.createFileSystemWatcher('**/.vscode/sftp.json');
+  context.subscriptions.push(
+    configWatcher,
+    configWatcher.onDidCreate(reload),
+    configWatcher.onDidChange(reload),
+    configWatcher.onDidDelete(reload),
+    vscode.workspace.onDidChangeWorkspaceFolders(reload),
+  );
+
+  // Upload bei Speichern
+  context.subscriptions.push(
+    vscode.workspace.onDidSaveTextDocument((document) => {
+      if (document.uri.scheme !== 'file') {
+        return;
+      }
+      const profile = configs.bestProfileForLocal(document.uri.fsPath);
+      if (!profile || !configs.effectiveUploadOnSave(profile)) {
+        return;
+      }
+      const rel = profile.relFromLocal(document.uri.fsPath);
+      if (rel === undefined || rel === '' || profile.isIgnored(rel)) {
+        return;
+      }
+      transfer.debouncedUpload(profile, document.uri.fsPath);
+    }),
+  );
+
+  // Optional: beim Öffnen die neuere Remote-Version holen
+  context.subscriptions.push(
+    vscode.workspace.onDidOpenTextDocument((document) => {
+      if (document.uri.scheme !== 'file' || document.isDirty) {
+        return;
+      }
+      const profile = configs.bestProfileForLocal(document.uri.fsPath);
+      if (!profile || !profile.config.downloadOnOpen) {
+        return;
+      }
+      const rel = profile.relFromLocal(document.uri.fsPath);
+      if (rel === undefined || rel === '' || profile.isIgnored(rel)) {
+        return;
+      }
+      void (async () => {
+        try {
+          const sftp = await pool!.sftp(profile);
+          const remotePath = profile.localToRemote(document.uri.fsPath)!;
+          const remoteStats = await ops.exists(sftp, remotePath);
+          if (!remoteStats || remoteStats.isDirectory()) {
+            return;
+          }
+          const localStats = await fs.promises.stat(document.uri.fsPath);
+          if (remoteStats.mtime * 1000 > localStats.mtimeMs + 1000) {
+            log.info(`Remote ist neuer, lade herunter: ${rel}`);
+            await transfer.downloadFile(profile, document.uri.fsPath, false);
+          }
+        } catch (err) {
+          log.warn(`downloadOnOpen fehlgeschlagen: ${rel}`, err);
+        }
+      })();
+    }),
+  );
+
+  await configs.reload();
+  log.info('SFTP-Erweiterung aktiviert.');
+}
+
+export function deactivate(): void {
+  void pool?.disconnectAll();
+}

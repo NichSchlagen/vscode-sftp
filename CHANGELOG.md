@@ -1,0 +1,23 @@
+# Changelog
+
+## 0.1.0
+
+Erste Version:
+
+- Konfiguration über `.vscode/sftp.json` mit JSON-Schema (IntelliSense/Validierung)
+- Upload/Download für Dateien und Ordner, Upload-on-Save, Download-on-Open
+- Sync Lokal → Remote, Remote → Lokal und beidseitig (neueste gewinnt), optional spiegelnd
+- Remote-Explorer mit Öffnen/Bearbeiten, Umbenennen, Löschen, Neu, chmod, Drag & Drop
+- `sftp://`-Dateisystem für direktes Bearbeiten und Diff ohne Temp-Dateien
+- Profile (dev/prod), Array-Konfigurationen, Multi-Root-Workspaces
+- Auth: Passwort (SecretStorage), Private Key + Passphrase, SSH-Agent, Keyboard-Interactive
+- Datei-Watcher, Verbindungs-Pool mit Keepalive, parallele Transfers, Abbrechen, Statusleiste, Log
+- `owner`/`group`: Besitzer und Gruppe für hochgeladene Dateien und angelegte Ordner (Name oder numerische ID, Auflösung über `id`/`getent`)
+- `sudo`: nach Login als normaler Benutzer per sudo auf root (oder anderen Benutzer) hochstufen – alle SFTP-Operationen laufen dann über einen erhöhten `sftp-server`-Kanal; NOPASSWD oder Passwort-Abfrage, automatische Erkennung des `sftp-server`-Pfads
+- `useTempFile`: atomarer Upload über temporäre Datei + Umbenennen (posix-rename, sonst unlink+rename) – schützt Leser vor halb geschriebenen Dateien und das Original vor abgebrochenen Uploads
+- Host-Key-Prüfung gegen known_hosts (`hostKeyChecking`: ask/accept-new/strict/off) mit SHA256-Fingerprint-Abfrage und MITM-Warnung bei geändertem Key
+- Jump-Host/Bastion (`hop`, einzeln oder als Kette) über SSH-Port-Weiterleitung
+- `~/.ssh/config`-Alias übernehmen (`sshConfigHost`): HostName/User/Port/IdentityFile/ProxyJump
+- Passwörter/Passphrasen aus Umgebungsvariable (`$NAME`) oder Befehl (`cmd:…`, z. B. 1Password-CLI)
+- Hooks: Remote-Befehle zu `beforeUpload`/`afterUpload`/`afterSync` mit Platzhaltern
+- Sync-Vorschau (Dry-Run) mit Bestätigung (`confirmSync`; Spiegeln immer) und Konflikt-Schutz beim Einzel-Upload (`conflictCheck`)

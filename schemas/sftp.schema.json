@@ -1,0 +1,264 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "SFTP-Konfiguration",
+  "definitions": {
+    "hop": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host", "username"],
+      "description": "Jump-Host-Definition.",
+      "properties": {
+        "host": { "type": "string", "description": "Hostname des Sprungservers." },
+        "port": { "type": "integer", "default": 22 },
+        "username": { "type": "string" },
+        "password": {
+          "type": "string",
+          "description": "Passwort (auch \"$ENV\" oder \"cmd:<befehl>\"). Für Jump-Hosts werden Schlüssel/Agent empfohlen."
+        },
+        "privateKeyPath": { "type": "string", "description": "Pfad zum privaten Schlüssel." },
+        "passphrase": { "type": ["string", "boolean"] },
+        "agent": { "type": ["string", "boolean"] }
+      }
+    },
+    "profileProperties": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Anzeigename des Profils (z. B. \"Produktion\")."
+        },
+        "host": {
+          "type": "string",
+          "description": "Hostname oder IP-Adresse des SFTP-Servers."
+        },
+        "port": {
+          "type": "integer",
+          "default": 22,
+          "description": "SSH-Port des Servers."
+        },
+        "username": {
+          "type": "string",
+          "description": "Benutzername für die Anmeldung."
+        },
+        "password": {
+          "type": ["string", "null"],
+          "description": "Passwort. Weglassen oder null: wird beim Verbinden sicher abgefragt (und kann optional im VS-Code-Schlüsselspeicher abgelegt werden). Auch \"$UMGEBUNGSVARIABLE\" oder \"cmd:<befehl>\" möglich (z. B. \"cmd:op read op://Tresor/Server/password\" für 1Password). Klartext-Passwörter in dieser Datei sind nicht empfohlen."
+        },
+        "privateKeyPath": {
+          "type": "string",
+          "description": "Pfad zum privaten SSH-Schlüssel, z. B. \"~/.ssh/id_ed25519\"."
+        },
+        "passphrase": {
+          "type": ["string", "boolean"],
+          "description": "Passphrase des privaten Schlüssels. true: wird beim Verbinden abgefragt."
+        },
+        "agent": {
+          "type": ["string", "boolean"],
+          "description": "SSH-Agent verwenden. true: Standard-Agent des Systems (SSH_AUTH_SOCK bzw. OpenSSH-Pipe unter Windows). Alternativ Socket-Pfad oder \"$UMGEBUNGSVARIABLE\"."
+        },
+        "interactiveAuth": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keyboard-Interactive-Authentifizierung erlauben (z. B. für 2FA-Prompts)."
+        },
+        "remotePath": {
+          "type": "string",
+          "description": "Absoluter Zielpfad auf dem Server, z. B. \"/var/www/html\".",
+          "pattern": "^/"
+        },
+        "context": {
+          "type": "string",
+          "description": "Lokales Unterverzeichnis des Projekts, das auf remotePath abgebildet wird (Standard: Projektwurzel)."
+        },
+        "owner": {
+          "type": ["string", "integer"],
+          "description": "Besitzer für hochgeladene Dateien und angelegte Ordner – Benutzername (z. B. \"www-data\") oder numerische UID. Namen werden über die SSH-Verbindung aufgelöst (erfordert exec-Erlaubnis); chown selbst erfordert i. d. R. Root-Rechte auf dem Server."
+        },
+        "group": {
+          "type": ["string", "integer"],
+          "description": "Gruppe für hochgeladene Dateien und angelegte Ordner – Gruppenname oder numerische GID. Namen werden über die SSH-Verbindung aufgelöst (erfordert exec-Erlaubnis)."
+        },
+        "sudo": {
+          "description": "Nach dem Login als normaler Benutzer per sudo hochstufen. Danach laufen alle SFTP-Operationen (Upload, Download, mkdir, chown …) mit erhöhten Rechten. true = auf root, ohne Passwort (setzt NOPASSWD in sudoers voraus). Objekt für mehr Kontrolle. Erfordert, dass der SSH-Zugang Befehle ausführen darf.",
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "default": true,
+                  "description": "Hochstufung ein-/ausschalten (praktisch, um sudo vorübergehend zu deaktivieren)."
+                },
+                "user": {
+                  "type": "string",
+                  "default": "root",
+                  "description": "Zielbenutzer der Hochstufung (Standard: root)."
+                },
+                "password": {
+                  "type": ["string", "boolean"],
+                  "description": "sudo-Passwort. true = beim Verbinden sicher abfragen (optional im Schlüsselspeicher ablegbar). Weglassen = sudo -n (NOPASSWD). Klartext möglich, aber nicht empfohlen."
+                },
+                "sftpServerPath": {
+                  "type": "string",
+                  "description": "Pfad zum sftp-server-Programm auf dem Server, z. B. \"/usr/lib/openssh/sftp-server\". Wird sonst automatisch ermittelt.",
+                  "pattern": "^/"
+                }
+              }
+            }
+          ]
+        },
+        "hostKeyChecking": {
+          "type": "string",
+          "enum": ["ask", "accept-new", "strict", "off"],
+          "default": "ask",
+          "description": "Prüfung des Server-Host-Keys gegen known_hosts. ask: bei Unbekannt/Änderung nachfragen; accept-new: neue Hosts automatisch übernehmen, geänderte ablehnen; strict: nur bekannte Hosts zulassen; off: keine Prüfung (unsicher)."
+        },
+        "knownHostsFile": {
+          "type": "string",
+          "description": "Pfad zur known_hosts-Datei (Standard: ~/.ssh/known_hosts). ~ wird expandiert."
+        },
+        "hop": {
+          "description": "Jump-Host(s)/Bastion: Verbindung wird über einen oder mehrere Sprungserver aufgebaut. Einzelnes Objekt oder Array (Kette).",
+          "oneOf": [
+            { "$ref": "#/definitions/hop" },
+            { "type": "array", "items": { "$ref": "#/definitions/hop" } }
+          ]
+        },
+        "sshConfigHost": {
+          "type": "string",
+          "description": "Alias aus ~/.ssh/config, dessen HostName/User/Port/IdentityFile/ProxyJump als Vorgaben übernommen werden (explizite Werte in dieser Datei haben Vorrang)."
+        },
+        "sshConfigFile": {
+          "type": "string",
+          "description": "Abweichender Pfad zur ssh-config-Datei (Standard: ~/.ssh/config)."
+        },
+        "hooks": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Remote-Befehle zu Ereignissen ausführen. Platzhalter: ${remotePath}, ${remoteRoot}, ${remoteDir}, ${localPath}, ${host}.",
+          "properties": {
+            "beforeUpload": {
+              "description": "Vor Ordner-Upload/Sync (Lokal→Remote) ausführen.",
+              "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+            },
+            "afterUpload": {
+              "description": "Nach Datei-/Ordner-Upload ausführen (z. B. Cache leeren).",
+              "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+            },
+            "afterSync": {
+              "description": "Nach einem Sync ausführen (z. B. Dienst neu laden).",
+              "oneOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+            }
+          }
+        },
+        "useTempFile": {
+          "type": "boolean",
+          "default": false,
+          "description": "Zuerst in eine temporäre Datei im Zielverzeichnis hochladen und dann atomar auf den Zielnamen umbenennen. Verhindert, dass Leser (z. B. ein laufender Webserver) eine halb geschriebene Datei sehen, und schützt das Original bei abgebrochenem Upload. Nutzt posix-rename (OpenSSH), sonst unlink+rename."
+        },
+        "conflictCheck": {
+          "type": "boolean",
+          "default": false,
+          "description": "Vor dem Hochladen einer einzelnen Datei prüfen, ob die Remote-Version seit dem letzten Abgleich fremdverändert wurde, und ggf. nachfragen (Überschreiben/Herunterladen/Abbrechen). Schützt vor versehentlichem Überschreiben fremder Änderungen."
+        },
+        "confirmSync": {
+          "type": "boolean",
+          "default": false,
+          "description": "Vor jedem Sync eine Vorschau (Dry-Run) der geplanten Übertragungen/Löschungen anzeigen und bestätigen lassen. Spiegel-Sync zeigt die Vorschau immer."
+        },
+        "uploadOnSave": {
+          "type": "boolean",
+          "default": false,
+          "description": "Dateien beim Speichern automatisch hochladen."
+        },
+        "downloadOnOpen": {
+          "type": "boolean",
+          "default": false,
+          "description": "Beim Öffnen einer Datei die neuere Remote-Version automatisch herunterladen."
+        },
+        "ignore": {
+          "type": "array",
+          "items": { "type": "string" },
+          "default": [".git", ".vscode", ".DS_Store"],
+          "description": "Glob-Muster, die bei Upload/Download/Sync übersprungen werden. Die Datei .vscode/sftp.json wird immer ignoriert."
+        },
+        "watcher": {
+          "type": "object",
+          "description": "Beobachtet lokale Dateiänderungen (auch außerhalb von VS Code erzeugte, z. B. Build-Ausgaben) und überträgt sie automatisch.",
+          "properties": {
+            "files": {
+              "type": "string",
+              "description": "Glob-Muster relativ zum Projekt, z. B. \"dist/**\"."
+            },
+            "autoUpload": {
+              "type": "boolean",
+              "default": true,
+              "description": "Neue/geänderte Dateien automatisch hochladen."
+            },
+            "autoDelete": {
+              "type": "boolean",
+              "default": false,
+              "description": "Lokal gelöschte Dateien auch remote löschen."
+            }
+          },
+          "required": ["files"]
+        },
+        "concurrency": {
+          "type": "integer",
+          "default": 4,
+          "minimum": 1,
+          "maximum": 64,
+          "description": "Maximale Anzahl paralleler Dateiübertragungen."
+        },
+        "connectTimeout": {
+          "type": "integer",
+          "default": 10000,
+          "description": "Verbindungs-Timeout in Millisekunden."
+        },
+        "keepaliveInterval": {
+          "type": "integer",
+          "default": 15000,
+          "description": "Intervall für Keepalive-Pakete in Millisekunden (0 = aus)."
+        }
+      }
+    },
+    "profile": {
+      "allOf": [
+        { "$ref": "#/definitions/profileProperties" },
+        { "required": ["host", "username", "remotePath"] }
+      ]
+    }
+  },
+  "oneOf": [
+    {
+      "allOf": [
+        { "$ref": "#/definitions/profileProperties" },
+        {
+          "type": "object",
+          "properties": {
+            "profiles": {
+              "type": "object",
+              "description": "Benannte Alternativ-Profile (z. B. \"dev\", \"prod\"). Werte überschreiben die Basis-Einstellungen. Aktives Profil per Befehl „SFTP: Profil wechseln“.",
+              "additionalProperties": { "$ref": "#/definitions/profileProperties" }
+            },
+            "defaultProfile": {
+              "type": "string",
+              "description": "Name des Profils, das standardmäßig aktiv ist."
+            }
+          }
+        },
+        {
+          "if": { "not": { "required": ["profiles"] } },
+          "then": { "required": ["host", "username", "remotePath"] }
+        }
+      ]
+    },
+    {
+      "type": "array",
+      "description": "Mehrere gleichzeitig aktive Konfigurationen (z. B. verschiedene Unterordner auf verschiedene Server).",
+      "items": { "$ref": "#/definitions/profile" }
+    }
+  ]
+}

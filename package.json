@@ -1,0 +1,150 @@
+{
+  "name": "sftp-sync",
+  "displayName": "SFTP Sync",
+  "description": "SFTP-Upload, -Download und -Sync für VS Code – konfiguriert über .vscode/sftp.json pro Projekt. Mit Upload-on-Save, Remote-Explorer, Diff, Watcher und Profilen.",
+  "version": "0.1.0",
+  "publisher": "NichSchlagen",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "keywords": [
+    "sftp",
+    "ssh",
+    "upload",
+    "sync",
+    "deploy",
+    "remote",
+    "ftp"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "workspaceContains:.vscode/sftp.json",
+    "onFileSystem:sftp"
+  ],
+  "contributes": {
+    "commands": [
+      { "command": "sftp.createConfig", "category": "SFTP", "title": "Konfiguration erstellen (sftp.json)" },
+      { "command": "sftp.testConnection", "category": "SFTP", "title": "Verbindung testen" },
+      { "command": "sftp.switchProfile", "category": "SFTP", "title": "Profil wechseln" },
+      { "command": "sftp.uploadFile", "category": "SFTP", "title": "Datei hochladen" },
+      { "command": "sftp.uploadFolder", "category": "SFTP", "title": "Ordner hochladen" },
+      { "command": "sftp.downloadFile", "category": "SFTP", "title": "Datei herunterladen" },
+      { "command": "sftp.downloadFolder", "category": "SFTP", "title": "Ordner herunterladen" },
+      { "command": "sftp.syncLocalToRemote", "category": "SFTP", "title": "Sync: Lokal → Remote" },
+      { "command": "sftp.syncRemoteToLocal", "category": "SFTP", "title": "Sync: Remote → Lokal" },
+      { "command": "sftp.syncBoth", "category": "SFTP", "title": "Sync: Beide Richtungen (neueste gewinnt)" },
+      { "command": "sftp.diff", "category": "SFTP", "title": "Mit Remote vergleichen (Diff)" },
+      { "command": "sftp.deleteRemote", "category": "SFTP", "title": "Remote-Gegenstück löschen" },
+      { "command": "sftp.toggleUploadOnSave", "category": "SFTP", "title": "Upload bei Speichern ein-/ausschalten" },
+      { "command": "sftp.showLog", "category": "SFTP", "title": "Log anzeigen" },
+      { "command": "sftp.cancelTransfers", "category": "SFTP", "title": "Übertragungen abbrechen" },
+      { "command": "sftp.disconnect", "category": "SFTP", "title": "Verbindungen trennen" },
+      { "command": "sftp.clearPasswords", "category": "SFTP", "title": "Gespeicherte Passwörter löschen" },
+      { "command": "sftp.showMenu", "category": "SFTP", "title": "Schnellmenü" },
+      { "command": "sftpExplorer.refresh", "category": "SFTP", "title": "Aktualisieren", "icon": "$(refresh)" },
+      { "command": "sftpExplorer.download", "category": "SFTP", "title": "Herunterladen" },
+      { "command": "sftpExplorer.uploadHere", "category": "SFTP", "title": "Dateien hierher hochladen…" },
+      { "command": "sftpExplorer.delete", "category": "SFTP", "title": "Löschen" },
+      { "command": "sftpExplorer.rename", "category": "SFTP", "title": "Umbenennen…" },
+      { "command": "sftpExplorer.newFile", "category": "SFTP", "title": "Neue Datei…" },
+      { "command": "sftpExplorer.newFolder", "category": "SFTP", "title": "Neuer Ordner…" },
+      { "command": "sftpExplorer.chmod", "category": "SFTP", "title": "Rechte ändern (chmod)…" },
+      { "command": "sftpExplorer.copyPath", "category": "SFTP", "title": "Remote-Pfad kopieren" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "sftp.uploadFolder", "when": "false" },
+        { "command": "sftp.downloadFolder", "when": "false" },
+        { "command": "sftpExplorer.refresh", "when": "false" },
+        { "command": "sftpExplorer.download", "when": "false" },
+        { "command": "sftpExplorer.uploadHere", "when": "false" },
+        { "command": "sftpExplorer.delete", "when": "false" },
+        { "command": "sftpExplorer.rename", "when": "false" },
+        { "command": "sftpExplorer.newFile", "when": "false" },
+        { "command": "sftpExplorer.newFolder", "when": "false" },
+        { "command": "sftpExplorer.chmod", "when": "false" },
+        { "command": "sftpExplorer.copyPath", "when": "false" }
+      ],
+      "explorer/context": [
+        { "command": "sftp.uploadFile", "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder", "group": "sftp@1" },
+        { "command": "sftp.uploadFolder", "when": "sftp.hasConfig && resourceScheme == file && explorerResourceIsFolder", "group": "sftp@1" },
+        { "command": "sftp.downloadFile", "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder", "group": "sftp@2" },
+        { "command": "sftp.downloadFolder", "when": "sftp.hasConfig && resourceScheme == file && explorerResourceIsFolder", "group": "sftp@2" },
+        { "command": "sftp.diff", "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder", "group": "sftp@3" },
+        { "command": "sftp.deleteRemote", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@4" }
+      ],
+      "editor/context": [
+        { "command": "sftp.uploadFile", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@1" },
+        { "command": "sftp.downloadFile", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@2" },
+        { "command": "sftp.diff", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@3" }
+      ],
+      "view/title": [
+        { "command": "sftpExplorer.refresh", "when": "view == sftpExplorer", "group": "navigation" }
+      ],
+      "view/item/context": [
+        { "command": "sftpExplorer.uploadHere", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/", "group": "sftp_1@1" },
+        { "command": "sftpExplorer.newFile", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/", "group": "sftp_1@2" },
+        { "command": "sftpExplorer.newFolder", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/", "group": "sftp_1@3" },
+        { "command": "sftpExplorer.download", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir|sftpFile/", "group": "sftp_2@1" },
+        { "command": "sftp.diff", "when": "view == sftpExplorer && viewItem == sftpFile", "group": "sftp_2@2" },
+        { "command": "sftpExplorer.copyPath", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir|sftpFile/", "group": "sftp_3@1" },
+        { "command": "sftpExplorer.chmod", "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/", "group": "sftp_3@2" },
+        { "command": "sftpExplorer.rename", "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/", "group": "sftp_4@1" },
+        { "command": "sftpExplorer.delete", "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/", "group": "sftp_4@2" }
+      ]
+    },
+    "viewsContainers": {
+      "activitybar": [
+        { "id": "sftp-container", "title": "SFTP", "icon": "resources/sftp.svg" }
+      ]
+    },
+    "views": {
+      "sftp-container": [
+        { "id": "sftpExplorer", "name": "Remote-Explorer", "icon": "resources/sftp.svg" }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "sftpExplorer",
+        "contents": "Keine SFTP-Konfiguration gefunden.\n[Konfiguration erstellen](command:sftp.createConfig)\nLege eine Datei „.vscode/sftp.json“ im Projekt an, um loszulegen.",
+        "when": "!sftp.hasConfig"
+      }
+    ],
+    "configuration": {
+      "title": "SFTP",
+      "properties": {
+        "sftp.logLevel": {
+          "type": "string",
+          "enum": ["debug", "info", "warn", "error"],
+          "default": "info",
+          "description": "Detailgrad des SFTP-Logs im Output-Panel."
+        }
+      }
+    },
+    "jsonValidation": [
+      { "fileMatch": "**/.vscode/sftp.json", "url": "./schemas/sftp.schema.json" }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "vscode:prepublish": "npm run compile",
+    "package": "vsce package"
+  },
+  "dependencies": {
+    "jsonc-parser": "^3.3.1",
+    "minimatch": "^9.0.5",
+    "ssh2": "^1.16.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "@types/ssh2": "^1.15.1",
+    "@types/vscode": "^1.85.0",
+    "@vscode/vsce": "^3.2.1",
+    "typescript": "^5.5.4"
+  }
+}
