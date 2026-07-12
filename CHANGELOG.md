@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+
+- i18n: Deutsch und Englisch. Befehle, Menüs, Ansichten und Konfigurationsbeschreibung über `package.nls.json`/`package.nls.de.json`, alle Meldungen und Log-Ausgaben zur Laufzeit über `vscode.l10n` – folgt automatisch der VS-Code-Anzeigesprache.
+
 ## 0.1.0
 
 Erste Version:
