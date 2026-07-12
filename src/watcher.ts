@@ -55,7 +55,7 @@ export class WatcherManager implements vscode.Disposable {
           }),
         );
       }
-      log.info(`Watcher aktiv für ${profile.displayName}: ${config.files}`);
+      log.info(vscode.l10n.t('Watcher active for {0}: {1}', profile.displayName, config.files));
     }
   }
 

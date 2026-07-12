@@ -1,4 +1,5 @@
 import { exec } from 'child_process';
+import * as vscode from 'vscode';
 import { log } from './logger';
 
 /**
@@ -14,7 +15,7 @@ export async function resolveSecret(value: string): Promise<string | undefined> 
     const name = value.slice(1);
     const env = process.env[name];
     if (env === undefined) {
-      log.warn(`Umgebungsvariable nicht gesetzt: ${name}`);
+      log.warn(vscode.l10n.t('Environment variable not set: {0}', name));
     }
     return env;
   }
@@ -33,7 +34,7 @@ function runCommand(command: string): Promise<string | undefined> {
   return new Promise((resolve) => {
     exec(command, { timeout: 30000, windowsHide: true, maxBuffer: 1024 * 1024 }, (err, stdout, stderr) => {
       if (err) {
-        log.error(`Passwort-Befehl fehlgeschlagen: ${command}`, stderr.trim() || err.message);
+        log.error(vscode.l10n.t('Password command failed: {0}', command), stderr.trim() || err.message);
         resolve(undefined);
         return;
       }

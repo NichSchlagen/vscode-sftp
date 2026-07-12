@@ -17,11 +17,13 @@ export class StatusBar {
     }
     this.item.text = activeTransfers > 0 ? `$(sync~spin) SFTP ${activeTransfers}` : '$(cloud) SFTP';
     const lines = configs.profiles.map((profile) => {
-      const saveState = configs.effectiveUploadOnSave(profile) ? 'Upload bei Speichern: an' : 'Upload bei Speichern: aus';
-      const elevated = profile.config.sudo ? `, sudo→${profile.config.sudo.user}` : '';
+      const saveState = configs.effectiveUploadOnSave(profile)
+        ? vscode.l10n.t('Upload on Save: on')
+        : vscode.l10n.t('Upload on Save: off');
+      const elevated = profile.config.sudo ? vscode.l10n.t(', sudo→{0}', profile.config.sudo.user) : '';
       return `${profile.displayName} – ${profile.config.username}@${profile.config.host} (${saveState}${elevated})`;
     });
-    this.item.tooltip = `SFTP-Profile:\n${lines.join('\n')}\n\nKlicken für Schnellmenü`;
+    this.item.tooltip = vscode.l10n.t('SFTP profiles:\n{0}\n\nClick for quick menu', lines.join('\n'));
     this.item.show();
   }
 }

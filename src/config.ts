@@ -153,7 +153,7 @@ function resolveRaw(raw: RawConfig, errors: string[]): ResolvedConfig | undefine
     const cfgFile = typeof raw.sshConfigFile === 'string' ? raw.sshConfigFile : undefined;
     const sshCfg = readSshConfigHost(alias, cfgFile);
     if (!sshCfg) {
-      log.warn(`~/.ssh/config: kein passender Host-Eintrag für "${alias}" gefunden.`);
+      log.warn(vscode.l10n.t('~/.ssh/config: no matching host entry found for "{0}".', alias));
     } else {
       raw = {
         host: sshCfg.hostName ?? alias,
@@ -172,12 +172,12 @@ function resolveRaw(raw: RawConfig, errors: string[]): ResolvedConfig | undefine
   const username = typeof raw.username === 'string' ? raw.username.trim() : '';
   let remotePath = typeof raw.remotePath === 'string' ? raw.remotePath.trim() : '';
 
-  if (!host) errors.push('"host" fehlt oder ist leer.');
-  if (!username) errors.push('"username" fehlt oder ist leer.');
+  if (!host) errors.push(vscode.l10n.t('"host" is missing or empty.'));
+  if (!username) errors.push(vscode.l10n.t('"username" is missing or empty.'));
   if (!remotePath) {
-    errors.push('"remotePath" fehlt oder ist leer.');
+    errors.push(vscode.l10n.t('"remotePath" is missing or empty.'));
   } else if (!remotePath.startsWith('/')) {
-    errors.push(`"remotePath" muss ein absoluter Pfad sein (beginnend mit "/"): ${remotePath}`);
+    errors.push(vscode.l10n.t('"remotePath" must be an absolute path (starting with "/"): {0}', remotePath));
   }
   if (errors.length > 0) {
     return undefined;
@@ -450,7 +450,7 @@ export class ConfigManager {
       const parseErrors: ParseError[] = [];
       const parsed: unknown = parseJsonc(text, parseErrors, { allowTrailingComma: true });
       if (parseErrors.length > 0) {
-        void showError(`Syntaxfehler in ${CONFIG_PATH} (${folder.name})`);
+        void showError(vscode.l10n.t('Syntax error in {0} ({1})', CONFIG_PATH, folder.name));
         continue;
       }
 
@@ -467,7 +467,7 @@ export class ConfigManager {
         if (profilesMap && typeof profilesMap === 'object' && !Array.isArray(profilesMap)) {
           const names = Object.keys(profilesMap);
           if (names.length === 0) {
-            void showError(`"profiles" in ${folder.name}/${CONFIG_PATH} ist leer.`);
+            void showError(vscode.l10n.t('"profiles" in {0}/{1} is empty.', folder.name, CONFIG_PATH));
             continue;
           }
           profileChoices.set(folder.uri.toString(), names);
@@ -490,7 +490,7 @@ export class ConfigManager {
         const errors: string[] = [];
         const resolved = resolveRaw(raw, errors);
         if (!resolved) {
-          void showError(`Ungültige SFTP-Konfiguration in ${folder.name}: ${errors.join(' ')}`);
+          void showError(vscode.l10n.t('Invalid SFTP configuration in {0}: {1}', folder.name, errors.join(' ')));
           continue;
         }
         let id = `${slug(folder.name)}.${slug(resolved.name)}`;
@@ -509,7 +509,7 @@ export class ConfigManager {
     this.byFolder = byFolder;
     this.profileChoices = profileChoices;
     await vscode.commands.executeCommand('setContext', 'sftp.hasConfig', this.hasAnyConfig);
-    log.info(`Konfiguration geladen: ${this.profiles.length} Profil(e) aktiv.`);
+    log.info(vscode.l10n.t('Configuration loaded: {0} profile(s) active.', this.profiles.length));
     this._onDidChange.fire();
   }
 
@@ -519,7 +519,7 @@ export class ConfigManager {
     );
     if (foldersWithChoices.length === 0) {
       void vscode.window.showInformationMessage(
-        'Die Konfiguration definiert keine alternativen Profile ("profiles" in sftp.json).',
+        vscode.l10n.t('The configuration does not define alternative profiles ("profiles" in sftp.json).'),
       );
       return;
     }
@@ -527,7 +527,7 @@ export class ConfigManager {
     if (foldersWithChoices.length > 1) {
       const picked = await vscode.window.showQuickPick(
         foldersWithChoices.map((f) => ({ label: f.name, folder: f })),
-        { placeHolder: 'Projektordner wählen' },
+        { placeHolder: vscode.l10n.t('Choose project folder') },
       );
       if (!picked) {
         return;
@@ -537,14 +537,14 @@ export class ConfigManager {
     const names = this.profileChoices.get(folder.uri.toString()) ?? [];
     const current = this.context.workspaceState.get<string>(this.activeProfileKey(folder));
     const picked = await vscode.window.showQuickPick(
-      names.map((name) => ({ label: name, description: name === current ? 'aktiv' : undefined })),
-      { placeHolder: 'SFTP-Profil wählen' },
+      names.map((name) => ({ label: name, description: name === current ? vscode.l10n.t('active') : undefined })),
+      { placeHolder: vscode.l10n.t('Choose SFTP profile') },
     );
     if (!picked) {
       return;
     }
     await this.context.workspaceState.update(this.activeProfileKey(folder), picked.label);
     await this.reload();
-    void vscode.window.showInformationMessage(`SFTP-Profil gewechselt: ${picked.label}`);
+    void vscode.window.showInformationMessage(vscode.l10n.t('SFTP profile switched: {0}', picked.label));
   }
 }

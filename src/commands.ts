@@ -18,31 +18,31 @@ interface Deps {
   ownership: OwnershipService;
 }
 
-const CONFIG_TEMPLATE = `{
-  // SFTP-Konfiguration – IntelliSense zeigt alle Optionen (Strg+Leertaste).
-  "name": "Mein Server",
+function configTemplate(): string {
+  return vscode.l10n.t(`{
+  // SFTP configuration – IntelliSense shows all options (Ctrl+Space).
+  "name": "My Server",
   "host": "example.com",
   "port": 22,
-  "username": "benutzer",
-  // Authentifizierung: "password" weglassen → sichere Abfrage beim Verbinden.
-  // Alternativ: "privateKeyPath": "~/.ssh/id_ed25519" oder "agent": true
+  "username": "user",
+  // Authentication: omit "password" → securely prompted on connect.
+  // Alternative: "privateKeyPath": "~/.ssh/id_ed25519" or "agent": true
   "remotePath": "/var/www/html",
   "uploadOnSave": true,
-  // "useTempFile": true,                // atomar hochladen (Temp-Datei + Umbenennen)
-  // Nach Login als normaler User auf root hochstufen (setzt sudo auf dem Server voraus):
-  // "sudo": true,                       // NOPASSWD-sudo
-  // "sudo": { "password": true },       // sudo-Passwort abfragen
+  // "useTempFile": true,                // upload atomically (temp file + rename)
+  // Elevate to root after login as a regular user (requires sudo on the server):
+  // "sudo": true,                       // NOPASSWD sudo
+  // "sudo": { "password": true },       // prompt for the sudo password
   // "owner": "www-data", "group": "www-data",
   "ignore": [".git", ".vscode", "node_modules"]
 }
-`;
+`);
+}
 
 async function offerCreateConfig(): Promise<void> {
-  const choice = await vscode.window.showWarningMessage(
-    'Keine SFTP-Konfiguration gefunden.',
-    'Konfiguration erstellen',
-  );
-  if (choice === 'Konfiguration erstellen') {
+  const createLabel = vscode.l10n.t('Create Configuration');
+  const choice = await vscode.window.showWarningMessage(vscode.l10n.t('No SFTP configuration found.'), createLabel);
+  if (choice === createLabel) {
     await vscode.commands.executeCommand('sftp.createConfig');
   }
 }
@@ -73,7 +73,7 @@ async function resolveLocalTarget(
 ): Promise<{ profile: Profile; fsPath: string } | undefined> {
   const target = uri ?? vscode.window.activeTextEditor?.document.uri;
   if (!target || target.scheme !== 'file') {
-    void vscode.window.showWarningMessage('Keine lokale Datei ausgewählt.');
+    void vscode.window.showWarningMessage(vscode.l10n.t('No local file selected.'));
     return undefined;
   }
   const profile = configs.bestProfileForLocal(target.fsPath);
@@ -93,22 +93,22 @@ async function pickSyncMode(profile: Profile): Promise<SyncMode | undefined> {
   const picked = await vscode.window.showQuickPick(
     [
       {
-        label: '$(arrow-swap) Nur übertragen',
-        detail: 'Neue und geänderte Dateien übertragen, nichts löschen.',
+        label: `$(arrow-swap) ${vscode.l10n.t('Transfer only')}`,
+        detail: vscode.l10n.t('Transfer new and changed files, delete nothing.'),
         mode: { mirror: false, preview: false },
       },
       {
-        label: '$(eye) Vorschau, dann übertragen',
-        detail: 'Erst anzeigen, was übertragen wird, dann bestätigen.',
+        label: `$(eye) ${vscode.l10n.t('Preview, then transfer')}`,
+        detail: vscode.l10n.t('Show what will be transferred first, then confirm.'),
         mode: { mirror: false, preview: true },
       },
       {
-        label: '$(trash) Spiegeln (mit Vorschau)',
-        detail: 'Zusätzlich Dateien auf der Zielseite löschen, die auf der Quellseite fehlen.',
+        label: `$(trash) ${vscode.l10n.t('Mirror (with preview)')}`,
+        detail: vscode.l10n.t('Also delete files on the target side that are missing on the source side.'),
         mode: { mirror: true, preview: true },
       },
     ],
-    { placeHolder: 'Sync-Modus wählen' },
+    { placeHolder: vscode.l10n.t('Choose sync mode') },
   );
   if (!picked) {
     return undefined;
@@ -139,14 +139,14 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   register('sftp.createConfig', async () => {
     const folders = vscode.workspace.workspaceFolders ?? [];
     if (folders.length === 0) {
-      void vscode.window.showWarningMessage('Bitte zuerst einen Ordner öffnen.');
+      void vscode.window.showWarningMessage(vscode.l10n.t('Please open a folder first.'));
       return;
     }
     let folder = folders[0];
     if (folders.length > 1) {
       const picked = await vscode.window.showQuickPick(
         folders.map((f) => ({ label: f.name, folder: f })),
-        { placeHolder: 'Projektordner für die Konfiguration wählen' },
+        { placeHolder: vscode.l10n.t('Choose the project folder for the configuration') },
       );
       if (!picked) {
         return;
@@ -158,34 +158,50 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       await vscode.workspace.fs.stat(configUri);
     } catch {
       await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder.uri, '.vscode'));
-      await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(CONFIG_TEMPLATE));
+      await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(configTemplate()));
     }
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(configUri));
   });
 
   register('sftp.testConnection', async () => {
-    const profile = await pickProfile(configs, 'Profil zum Testen wählen');
+    const profile = await pickProfile(configs, vscode.l10n.t('Choose profile to test'));
     if (!profile) {
       return;
     }
     await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Teste Verbindung zu ${profile.config.host} …` },
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: vscode.l10n.t('Testing connection to {0} …', profile.config.host),
+      },
       async () => {
         try {
           const sftp = await pool.sftp(profile);
           const stats = await ops.exists(sftp, profile.config.remotePath);
-          const elevated = profile.config.sudo ? ` (hochgestuft auf ${profile.config.sudo.user})` : '';
+          const elevated = profile.config.sudo
+            ? vscode.l10n.t(' (elevated to {0})', profile.config.sudo.user)
+            : '';
           if (stats?.isDirectory()) {
             void vscode.window.showInformationMessage(
-              `Verbindung OK${elevated}: ${profile.config.username}@${profile.config.host} – ${profile.config.remotePath} vorhanden.`,
+              vscode.l10n.t(
+                'Connection OK{0}: {1}@{2} – {3} exists.',
+                elevated,
+                profile.config.username,
+                profile.config.host,
+                profile.config.remotePath,
+              ),
             );
           } else {
             void vscode.window.showWarningMessage(
-              `Verbindung OK, aber remotePath existiert nicht${stats ? ' als Verzeichnis' : ''}: ${profile.config.remotePath}`,
+              stats
+                ? vscode.l10n.t(
+                    'Connection OK, but remotePath does not exist as a directory: {0}',
+                    profile.config.remotePath,
+                  )
+                : vscode.l10n.t('Connection OK, but remotePath does not exist: {0}', profile.config.remotePath),
             );
           }
         } catch (err) {
-          void showError(`Verbindung zu ${profile.config.host} fehlgeschlagen`, err);
+          void showError(vscode.l10n.t('Connection to {0} failed', profile.config.host), err);
         }
       },
     );
@@ -195,26 +211,28 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   register('sftp.disconnect', async () => {
     await pool.disconnectAll();
-    void vscode.window.showInformationMessage('Alle SFTP-Verbindungen getrennt.');
+    void vscode.window.showInformationMessage(vscode.l10n.t('All SFTP connections closed.'));
   });
 
   register('sftp.cancelTransfers', () => transfer.cancelAll());
 
   register('sftp.clearPasswords', async () => {
     await creds.clearAll();
-    void vscode.window.showInformationMessage('Gespeicherte SFTP-Passwörter gelöscht.');
+    void vscode.window.showInformationMessage(vscode.l10n.t('Saved SFTP passwords cleared.'));
   });
 
   register('sftp.showLog', () => log.show());
 
   register('sftp.toggleUploadOnSave', async () => {
-    const profile = await pickProfile(configs, 'Profil wählen');
+    const profile = await pickProfile(configs, vscode.l10n.t('Choose profile'));
     if (!profile) {
       return;
     }
     const enabled = configs.toggleUploadOnSave(profile);
     void vscode.window.showInformationMessage(
-      `Upload bei Speichern für „${profile.displayName}“: ${enabled ? 'aktiviert' : 'deaktiviert'} (für diese Sitzung).`,
+      enabled
+        ? vscode.l10n.t('Upload on Save for "{0}": enabled (for this session).', profile.displayName)
+        : vscode.l10n.t('Upload on Save for "{0}": disabled (for this session).', profile.displayName),
     );
   });
 
@@ -263,12 +281,13 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const rel = target.profile.relFromLocal(target.fsPath) ?? target.fsPath;
+    const deleteLabel = vscode.l10n.t('Delete');
     const choice = await vscode.window.showWarningMessage(
-      `Remote-Gegenstück von „${rel}“ auf ${target.profile.config.host} löschen?`,
+      vscode.l10n.t('Delete the remote counterpart of "{0}" on {1}?', rel, target.profile.config.host),
       { modal: true },
-      'Löschen',
+      deleteLabel,
     );
-    if (choice !== 'Löschen') {
+    if (choice !== deleteLabel) {
       return;
     }
     await transfer.deleteRemoteForLocal(target.profile, target.fsPath, true);
@@ -278,7 +297,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   // ---------- Sync ----------
 
   register('sftp.syncLocalToRemote', async () => {
-    const profile = await pickProfile(configs, 'Profil für Sync Lokal → Remote');
+    const profile = await pickProfile(configs, vscode.l10n.t('Profile for Sync: Local → Remote'));
     if (!profile) {
       return;
     }
@@ -291,7 +310,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.syncRemoteToLocal', async () => {
-    const profile = await pickProfile(configs, 'Profil für Sync Remote → Lokal');
+    const profile = await pickProfile(configs, vscode.l10n.t('Profile for Sync: Remote → Local'));
     if (!profile) {
       return;
     }
@@ -303,7 +322,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.syncBoth', async () => {
-    const profile = await pickProfile(configs, 'Profil für beidseitigen Sync');
+    const profile = await pickProfile(configs, vscode.l10n.t('Profile for two-way sync'));
     if (!profile) {
       return;
     }
@@ -320,7 +339,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       profile = arg.profile;
       const remoteRel = profile.relFromRemote(arg.path);
       if (remoteRel === undefined) {
-        void vscode.window.showWarningMessage('Pfad liegt außerhalb des konfigurierten remotePath.');
+        void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
         return;
       }
       rel = remoteRel;
@@ -332,7 +351,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       profile = target.profile;
       const localRel = profile.relFromLocal(target.fsPath);
       if (localRel === undefined || localRel === '') {
-        void vscode.window.showWarningMessage('Datei liegt außerhalb des SFTP-Kontexts.');
+        void vscode.window.showWarningMessage(vscode.l10n.t('File is outside the SFTP context.'));
         return;
       }
       rel = localRel;
@@ -342,18 +361,18 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     try {
       const sftp = await pool.sftp(profile);
       if (!(await ops.exists(sftp, remotePath))) {
-        void vscode.window.showWarningMessage(`Remote-Datei existiert nicht: ${remotePath}`);
+        void vscode.window.showWarningMessage(vscode.l10n.t('Remote file does not exist: {0}', remotePath));
         return;
       }
     } catch (err) {
-      void showError('Diff fehlgeschlagen', err);
+      void showError(vscode.l10n.t('Diff failed'), err);
       return;
     }
     await vscode.commands.executeCommand(
       'vscode.diff',
       profile.remoteUri(remotePath),
       vscode.Uri.file(localPath),
-      `${path.posix.basename(rel)}: Remote ↔ Lokal`,
+      vscode.l10n.t('{0}: Remote ↔ Local', path.posix.basename(rel)),
     );
   });
 
@@ -361,18 +380,18 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   register('sftp.showMenu', async () => {
     const items: Array<vscode.QuickPickItem & { command: string }> = [
-      { label: '$(cloud-upload) Aktive Datei hochladen', command: 'sftp.uploadFile' },
-      { label: '$(cloud-download) Aktive Datei herunterladen', command: 'sftp.downloadFile' },
-      { label: '$(diff) Aktive Datei mit Remote vergleichen', command: 'sftp.diff' },
-      { label: '$(arrow-right) Sync: Lokal → Remote', command: 'sftp.syncLocalToRemote' },
-      { label: '$(arrow-left) Sync: Remote → Lokal', command: 'sftp.syncRemoteToLocal' },
-      { label: '$(arrow-swap) Sync: Beide Richtungen', command: 'sftp.syncBoth' },
-      { label: '$(save) Upload bei Speichern umschalten', command: 'sftp.toggleUploadOnSave' },
-      { label: '$(plug) Verbindung testen', command: 'sftp.testConnection' },
-      { label: '$(account) Profil wechseln', command: 'sftp.switchProfile' },
-      { label: '$(stop-circle) Übertragungen abbrechen', command: 'sftp.cancelTransfers' },
-      { label: '$(debug-disconnect) Verbindungen trennen', command: 'sftp.disconnect' },
-      { label: '$(output) Log anzeigen', command: 'sftp.showLog' },
+      { label: `$(cloud-upload) ${vscode.l10n.t('Upload active file')}`, command: 'sftp.uploadFile' },
+      { label: `$(cloud-download) ${vscode.l10n.t('Download active file')}`, command: 'sftp.downloadFile' },
+      { label: `$(diff) ${vscode.l10n.t('Compare active file with remote')}`, command: 'sftp.diff' },
+      { label: `$(arrow-right) ${vscode.l10n.t('Sync: Local → Remote')}`, command: 'sftp.syncLocalToRemote' },
+      { label: `$(arrow-left) ${vscode.l10n.t('Sync: Remote → Local')}`, command: 'sftp.syncRemoteToLocal' },
+      { label: `$(arrow-swap) ${vscode.l10n.t('Sync: Both directions')}`, command: 'sftp.syncBoth' },
+      { label: `$(save) ${vscode.l10n.t('Toggle upload on save')}`, command: 'sftp.toggleUploadOnSave' },
+      { label: `$(plug) ${vscode.l10n.t('Test connection')}`, command: 'sftp.testConnection' },
+      { label: `$(account) ${vscode.l10n.t('Switch profile')}`, command: 'sftp.switchProfile' },
+      { label: `$(stop-circle) ${vscode.l10n.t('Cancel transfers')}`, command: 'sftp.cancelTransfers' },
+      { label: `$(debug-disconnect) ${vscode.l10n.t('Disconnect')}`, command: 'sftp.disconnect' },
+      { label: `$(output) ${vscode.l10n.t('Show Log')}`, command: 'sftp.showLog' },
     ];
     const picked = await vscode.window.showQuickPick(items, { placeHolder: 'SFTP' });
     if (picked) {
@@ -390,7 +409,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     }
     const rel = arg.profile.relFromRemote(arg.path);
     if (rel === undefined) {
-      void vscode.window.showWarningMessage('Pfad liegt außerhalb des konfigurierten remotePath.');
+      void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
       return;
     }
     if (arg.isDir) {
@@ -408,7 +427,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       canSelectMany: true,
       canSelectFolders: true,
       canSelectFiles: true,
-      openLabel: 'Hochladen',
+      openLabel: vscode.l10n.t('Upload'),
     });
     if (!uris || uris.length === 0) {
       return;
@@ -424,21 +443,22 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     if (!isRemoteNode(arg)) {
       return;
     }
+    const deleteLabel = vscode.l10n.t('Delete');
     const choice = await vscode.window.showWarningMessage(
-      `„${arg.path}“ auf ${arg.profile.config.host} löschen?`,
+      vscode.l10n.t('Delete "{0}" on {1}?', arg.path, arg.profile.config.host),
       { modal: true },
-      'Löschen',
+      deleteLabel,
     );
-    if (choice !== 'Löschen') {
+    if (choice !== deleteLabel) {
       return;
     }
     try {
       const sftp = await pool.sftp(arg.profile);
       await ops.rmrf(sftp, arg.path);
-      log.info(`Remote gelöscht: ${arg.path}`);
+      log.info(vscode.l10n.t('Remote deleted: {0}', arg.path));
       explorer.refresh(arg.parent);
     } catch (err) {
-      void showError(`Löschen fehlgeschlagen: ${arg.path}`, err);
+      void showError(vscode.l10n.t('Delete failed: {0}', arg.path), err);
     }
   });
 
@@ -447,9 +467,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const newName = await vscode.window.showInputBox({
-      prompt: 'Neuer Name',
+      prompt: vscode.l10n.t('New name'),
       value: arg.name,
-      validateInput: (value) => (!value || value.includes('/') ? 'Ungültiger Name.' : undefined),
+      validateInput: (value) => (!value || value.includes('/') ? vscode.l10n.t('Invalid name.') : undefined),
     });
     if (!newName || newName === arg.name) {
       return;
@@ -459,7 +479,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       await ops.rename(sftp, arg.path, path.posix.join(path.posix.dirname(arg.path), newName));
       explorer.refresh(arg.parent);
     } catch (err) {
-      void showError(`Umbenennen fehlgeschlagen: ${arg.path}`, err);
+      void showError(vscode.l10n.t('Rename failed: {0}', arg.path), err);
     }
   });
 
@@ -468,8 +488,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const name = await vscode.window.showInputBox({
-      prompt: 'Name der neuen Datei',
-      validateInput: (value) => (!value || value.includes('/') ? 'Ungültiger Name.' : undefined),
+      prompt: vscode.l10n.t('Name of the new file'),
+      validateInput: (value) => (!value || value.includes('/') ? vscode.l10n.t('Invalid name.') : undefined),
     });
     if (!name) {
       return;
@@ -478,7 +498,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     try {
       const sftp = await pool.sftp(arg.profile);
       if (await ops.exists(sftp, remotePath)) {
-        void vscode.window.showWarningMessage(`Existiert bereits: ${remotePath}`);
+        void vscode.window.showWarningMessage(vscode.l10n.t('Already exists: {0}', remotePath));
         return;
       }
       await ops.writeFile(sftp, remotePath, Buffer.alloc(0));
@@ -486,7 +506,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       explorer.refresh(arg);
       await vscode.commands.executeCommand('vscode.open', arg.profile.remoteUri(remotePath));
     } catch (err) {
-      void showError(`Datei konnte nicht erstellt werden: ${remotePath}`, err);
+      void showError(vscode.l10n.t('Could not create file: {0}', remotePath), err);
     }
   });
 
@@ -495,8 +515,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const name = await vscode.window.showInputBox({
-      prompt: 'Name des neuen Ordners',
-      validateInput: (value) => (!value || value.includes('/') ? 'Ungültiger Name.' : undefined),
+      prompt: vscode.l10n.t('Name of the new folder'),
+      validateInput: (value) => (!value || value.includes('/') ? vscode.l10n.t('Invalid name.') : undefined),
     });
     if (!name) {
       return;
@@ -508,7 +528,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       );
       explorer.refresh(arg);
     } catch (err) {
-      void showError('Ordner konnte nicht erstellt werden', err);
+      void showError(vscode.l10n.t('Could not create folder'), err);
     }
   });
 
@@ -517,8 +537,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const input = await vscode.window.showInputBox({
-      prompt: `Neue Rechte für ${arg.path} (oktal, z. B. 644 oder 755)`,
-      validateInput: (value) => (/^[0-7]{3,4}$/.test(value) ? undefined : 'Bitte oktal angeben, z. B. 644.'),
+      prompt: vscode.l10n.t('New permissions for {0} (octal, e.g. 644 or 755)', arg.path),
+      validateInput: (value) => (/^[0-7]{3,4}$/.test(value) ? undefined : vscode.l10n.t('Please enter octal, e.g. 644.')),
     });
     if (!input) {
       return;
@@ -526,9 +546,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     try {
       const sftp = await pool.sftp(arg.profile);
       await ops.chmod(sftp, arg.path, parseInt(input, 8));
-      void vscode.window.showInformationMessage(`Rechte gesetzt: ${input} für ${arg.path}`);
+      void vscode.window.showInformationMessage(vscode.l10n.t('Permissions set: {0} for {1}', input, arg.path));
     } catch (err) {
-      void showError(`chmod fehlgeschlagen: ${arg.path}`, err);
+      void showError(vscode.l10n.t('chmod failed: {0}', arg.path), err);
     }
   });
 
@@ -537,6 +557,6 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     await vscode.env.clipboard.writeText(arg.path);
-    vscode.window.setStatusBarMessage(`$(clippy) Remote-Pfad kopiert: ${arg.path}`, 3000);
+    vscode.window.setStatusBarMessage(`$(clippy) ${vscode.l10n.t('Remote path copied: {0}', arg.path)}`, 3000);
   });
 }

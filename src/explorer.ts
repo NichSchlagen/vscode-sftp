@@ -51,7 +51,7 @@ export class RemoteExplorer
     item.contextValue = node.isDir ? 'sftpDir' : 'sftpFile';
     item.tooltip = node.path;
     if (!node.isDir) {
-      item.command = { command: 'vscode.open', title: 'Öffnen', arguments: [item.resourceUri] };
+      item.command = { command: 'vscode.open', title: vscode.l10n.t('Open'), arguments: [item.resourceUri] };
     }
     return item;
   }
@@ -79,7 +79,7 @@ export class RemoteExplorer
         parent: node,
       }));
     } catch (err) {
-      void showError(`Remote-Verzeichnis konnte nicht gelesen werden: ${node.path}`, err);
+      void showError(vscode.l10n.t('Could not read remote directory: {0}', node.path), err);
       return [];
     }
   }

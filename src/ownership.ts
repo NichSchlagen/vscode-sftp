@@ -49,14 +49,22 @@ export class OwnershipService {
       return value;
     }
     if (!NAME_PATTERN.test(value)) {
-      throw new Error(`Ungültiger ${kind === 'user' ? 'Benutzer' : 'Gruppen'}name: „${value}“`);
+      throw new Error(
+        kind === 'user'
+          ? vscode.l10n.t('Invalid user name: "{0}"', value)
+          : vscode.l10n.t('Invalid group name: "{0}"', value),
+      );
     }
     const command = kind === 'user' ? `id -u ${value}` : `getent group ${value}`;
     const output = await this.pool.exec(profile, command);
     const field = kind === 'user' ? output.trim() : output.split(':')[2];
     const id = Number.parseInt(field ?? '', 10);
     if (!Number.isInteger(id) || id < 0) {
-      throw new Error(`Konnte ${kind === 'user' ? 'Benutzer' : 'Gruppe'} „${value}“ nicht auflösen.`);
+      throw new Error(
+        kind === 'user'
+          ? vscode.l10n.t('Could not resolve user "{0}".', value)
+          : vscode.l10n.t('Could not resolve group "{0}".', value),
+      );
     }
     return id;
   }
@@ -74,10 +82,15 @@ export class OwnershipService {
     } catch (err) {
       const detail = err instanceof Error ? err.message : String(err);
       throw new Error(
-        `${detail} Tipp: numerische IDs in "owner"/"group" verwenden, falls der Server keine Befehlsausführung erlaubt.`,
+        vscode.l10n.t(
+          '{0} Tip: use numeric IDs in "owner"/"group" if the server does not allow command execution.',
+          detail,
+        ),
       );
     }
-    log.info(`Besitzer aufgelöst (${profile.displayName}): uid=${result.uid ?? '–'} gid=${result.gid ?? '–'}`);
+    log.info(
+      vscode.l10n.t('Owner resolved ({0}): uid={1} gid={2}', profile.displayName, result.uid ?? '–', result.gid ?? '–'),
+    );
     return result;
   }
 
@@ -96,10 +109,10 @@ export class OwnershipService {
     try {
       await ops.chown(sftp, remotePath, own);
     } catch (err) {
-      log.warn(`chown fehlgeschlagen: ${remotePath}`, err);
+      log.warn(vscode.l10n.t('chown failed: {0}', remotePath), err);
       this.warnOnce(
         profile,
-        new Error('chown wurde vom Server abgelehnt – Besitzer ändern erfordert i. d. R. Root-Rechte.'),
+        new Error(vscode.l10n.t('chown was rejected by the server – changing the owner usually requires root privileges.')),
       );
     }
   }
@@ -112,7 +125,7 @@ export class OwnershipService {
     }
     this.warned.add(profile.id);
     void vscode.window.showWarningMessage(
-      `SFTP: Besitzer/Gruppe konnte nicht gesetzt werden (${profile.displayName}): ${detail}`,
+      vscode.l10n.t('SFTP: Could not set owner/group ({0}): {1}', profile.displayName, detail),
     );
   }
 }

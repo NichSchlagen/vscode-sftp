@@ -111,7 +111,7 @@ async function appendKnownHost(file: string, token: string, keyBlob: Buffer): Pr
   const line = `${token} ${keyTypeOf(keyBlob)} ${keyBlob.toString('base64')}\n`;
   await fs.promises.mkdir(path.dirname(file), { recursive: true, mode: 0o700 }).catch(() => undefined);
   await fs.promises.appendFile(file, line, { mode: 0o600 });
-  log.info(`known_hosts ergänzt: ${token} (${keyTypeOf(keyBlob)})`);
+  log.info(vscode.l10n.t('known_hosts updated: {0} ({1})', token, keyTypeOf(keyBlob)));
 }
 
 async function decide(opts: HostKeyOptions, keyBlob: Buffer): Promise<boolean> {
@@ -121,24 +121,33 @@ async function decide(opts: HostKeyOptions, keyBlob: Buffer): Promise<boolean> {
   const fingerprint = sha256Fingerprint(keyBlob);
 
   if (status === 'match') {
-    log.debug(`Host-Key OK (${opts.displayName}): ${fingerprint}`);
+    log.debug(vscode.l10n.t('Host key OK ({0}): {1}', opts.displayName, fingerprint));
     return true;
   }
 
   if (status === 'changed') {
-    log.error(`Host-Key GEÄNDERT für ${token}: ${fingerprint}`);
+    log.error(vscode.l10n.t('Host key CHANGED for {0}: {1}', token, fingerprint));
     if (opts.mode === 'strict' || opts.mode === 'accept-new') {
       void vscode.window.showErrorMessage(
-        `SFTP: Host-Key von ${token} hat sich geändert (${fingerprint})! Verbindung abgelehnt (möglicher MITM). Prüfe known_hosts.`,
+        vscode.l10n.t(
+          'SFTP: The host key for {0} has changed ({1})! Connection rejected (possible MITM). Check known_hosts.',
+          token,
+          fingerprint,
+        ),
       );
       return false;
     }
+    const trustAnywayLabel = vscode.l10n.t('Trust anyway and save');
     const choice = await vscode.window.showWarningMessage(
-      `WARNUNG: Der Host-Key von ${token} hat sich geändert!\nNeuer Fingerprint: ${fingerprint}\nDas kann ein Angriff (MITM) sein. Nur fortfahren, wenn die Änderung erwartet ist.`,
+      vscode.l10n.t(
+        'WARNING: The host key for {0} has changed!\nNew fingerprint: {1}\nThis could be an attack (MITM). Only continue if the change is expected.',
+        token,
+        fingerprint,
+      ),
       { modal: true },
-      'Trotzdem vertrauen und speichern',
+      trustAnywayLabel,
     );
-    if (choice === 'Trotzdem vertrauen und speichern') {
+    if (choice === trustAnywayLabel) {
       await appendKnownHost(opts.knownHostsFile, token, keyBlob);
       return true;
     }
@@ -148,7 +157,11 @@ async function decide(opts: HostKeyOptions, keyBlob: Buffer): Promise<boolean> {
   // status === 'unknown'
   if (opts.mode === 'strict') {
     void vscode.window.showErrorMessage(
-      `SFTP: Unbekannter Host-Key für ${token} (${fingerprint}). Verbindung abgelehnt (hostKeyChecking: strict).`,
+      vscode.l10n.t(
+        'SFTP: Unknown host key for {0} ({1}). Connection rejected (hostKeyChecking: strict).',
+        token,
+        fingerprint,
+      ),
     );
     return false;
   }
@@ -157,17 +170,19 @@ async function decide(opts: HostKeyOptions, keyBlob: Buffer): Promise<boolean> {
     return true;
   }
   // mode === 'ask'
+  const trustAndSaveLabel = vscode.l10n.t('Trust and save');
+  const sessionOnlyLabel = vscode.l10n.t('This session only');
   const choice = await vscode.window.showWarningMessage(
-    `Unbekannter Server: ${token}\nFingerprint: ${fingerprint}\nDiesem Host-Key vertrauen?`,
+    vscode.l10n.t('Unknown server: {0}\nFingerprint: {1}\nTrust this host key?', token, fingerprint),
     { modal: true },
-    'Vertrauen und speichern',
-    'Nur diese Sitzung',
+    trustAndSaveLabel,
+    sessionOnlyLabel,
   );
-  if (choice === 'Vertrauen und speichern') {
+  if (choice === trustAndSaveLabel) {
     await appendKnownHost(opts.knownHostsFile, token, keyBlob);
     return true;
   }
-  return choice === 'Nur diese Sitzung';
+  return choice === sessionOnlyLabel;
 }
 
 /** Erzeugt den hostVerifier für ssh2 (ohne hostHash → roher Key-Blob). */
@@ -176,7 +191,7 @@ export function makeHostVerifier(opts: HostKeyOptions): (key: Buffer, verify: (o
     decide(opts, key)
       .then(verify)
       .catch((err) => {
-        log.error(`Host-Key-Prüfung fehlgeschlagen (${opts.displayName})`, err);
+        log.error(vscode.l10n.t('Host key verification failed ({0})', opts.displayName), err);
         verify(false);
       });
   };

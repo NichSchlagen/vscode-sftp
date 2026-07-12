@@ -19,7 +19,7 @@ function write(level: LogLevel, message: string, detail?: unknown): void {
   if (!channel || LEVEL_ORDER[level] < LEVEL_ORDER[configuredLevel()]) {
     return;
   }
-  const time = new Date().toLocaleTimeString('de-DE', { hour12: false });
+  const time = new Date().toLocaleTimeString(undefined, { hour12: false });
   let text = `[${time}] [${level.toUpperCase().padEnd(5)}] ${message}`;
   if (detail !== undefined) {
     const rendered =
@@ -41,8 +41,9 @@ export async function showError(message: string, err?: unknown): Promise<void> {
   log.error(message, err);
   const detail = err instanceof Error ? err.message : err !== undefined ? String(err) : '';
   const full = detail ? `${message}: ${detail}` : message;
-  const choice = await vscode.window.showErrorMessage(full, 'Log anzeigen');
-  if (choice === 'Log anzeigen') {
+  const showLogLabel = vscode.l10n.t('Show Log');
+  const choice = await vscode.window.showErrorMessage(full, showLogLabel);
+  if (choice === showLogLabel) {
     log.show();
   }
 }

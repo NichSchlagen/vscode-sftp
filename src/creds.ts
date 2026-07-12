@@ -46,7 +46,7 @@ export class Credentials {
       }
     }
     const entered = await vscode.window.showInputBox({
-      prompt: `Passwort für ${profile.config.username}@${profile.config.host}`,
+      prompt: vscode.l10n.t('Password for {0}@{1}', profile.config.username, profile.config.host),
       password: true,
       ignoreFocusOut: true,
     });
@@ -81,7 +81,7 @@ export class Credentials {
       }
     }
     const entered = await vscode.window.showInputBox({
-      prompt: `sudo-Passwort für ${profile.config.username}@${profile.config.host}`,
+      prompt: vscode.l10n.t('sudo password for {0}@{1}', profile.config.username, profile.config.host),
       password: true,
       ignoreFocusOut: true,
     });
@@ -93,12 +93,13 @@ export class Credentials {
   }
 
   async offerStoreSudo(profile: Profile, password: string): Promise<void> {
+    const saveLabel = vscode.l10n.t('Save');
     const choice = await vscode.window.showInformationMessage(
-      `sudo-Passwort für ${profile.config.host} sicher im VS-Code-Schlüsselspeicher ablegen?`,
-      'Speichern',
-      'Nur für diese Sitzung',
+      vscode.l10n.t('Store the sudo password for {0} securely in the VS Code secret storage?', profile.config.host),
+      saveLabel,
+      vscode.l10n.t('This session only'),
     );
-    if (choice !== 'Speichern') {
+    if (choice !== saveLabel) {
       return;
     }
     const key = `${this.key(profile)}:sudo`;
@@ -127,7 +128,7 @@ export class Credentials {
       return cached;
     }
     const entered = await vscode.window.showInputBox({
-      prompt: `Passphrase für den privaten Schlüssel (${profile.displayName})`,
+      prompt: vscode.l10n.t('Passphrase for the private key ({0})', profile.displayName),
       password: true,
       ignoreFocusOut: true,
     });
@@ -138,12 +139,13 @@ export class Credentials {
   }
 
   async offerStore(profile: Profile, password: string): Promise<void> {
+    const saveLabel = vscode.l10n.t('Save');
     const choice = await vscode.window.showInformationMessage(
-      `Passwort für ${profile.config.host} sicher im VS-Code-Schlüsselspeicher ablegen?`,
-      'Speichern',
-      'Nur für diese Sitzung',
+      vscode.l10n.t('Store the password for {0} securely in the VS Code secret storage?', profile.config.host),
+      saveLabel,
+      vscode.l10n.t('This session only'),
     );
-    if (choice !== 'Speichern') {
+    if (choice !== saveLabel) {
       return;
     }
     const key = this.key(profile);

@@ -28,7 +28,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
   private async resolve(uri: vscode.Uri): Promise<{ sftp: SFTPWrapper; remotePath: string; profile: Profile }> {
     const profile = this.configs.getProfile(uri.authority);
     if (!profile) {
-      throw vscode.FileSystemError.Unavailable(`Unbekanntes SFTP-Profil: ${uri.authority}`);
+      throw vscode.FileSystemError.Unavailable(vscode.l10n.t('Unknown SFTP profile: {0}', uri.authority));
     }
     return { sftp: await this.pool.sftp(profile), remotePath: uri.path || '/', profile };
   }
@@ -130,7 +130,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
   async rename(oldUri: vscode.Uri, newUri: vscode.Uri, options: { overwrite: boolean }): Promise<void> {
     try {
       if (oldUri.authority !== newUri.authority) {
-        throw vscode.FileSystemError.Unavailable('Umbenennen zwischen Profilen wird nicht unterstützt.');
+        throw vscode.FileSystemError.Unavailable(vscode.l10n.t('Renaming across profiles is not supported.'));
       }
       const { sftp, remotePath } = await this.resolve(oldUri);
       const target = newUri.path;

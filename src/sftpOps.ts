@@ -1,4 +1,5 @@
 import * as path from 'path';
+import * as vscode from 'vscode';
 import type { SFTPWrapper } from 'ssh2';
 import type { Stats, FileEntry, InputAttributes } from 'ssh2';
 
@@ -142,7 +143,7 @@ export async function mkdirs(
   const existing = await exists(sftp, norm);
   if (existing) {
     if (!existing.isDirectory()) {
-      throw new Error(`${norm} existiert bereits, ist aber kein Verzeichnis.`);
+      throw new Error(vscode.l10n.t('{0} already exists but is not a directory.', norm));
     }
     return;
   }

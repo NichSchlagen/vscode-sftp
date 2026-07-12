@@ -49,7 +49,7 @@ export class ConnectionPool {
           if (code === 0) {
             resolve(stdout);
           } else {
-            reject(new Error(stderr.trim() || `Befehl „${command}“ endete mit Code ${code}.`));
+            reject(new Error(stderr.trim() || vscode.l10n.t('Command "{0}" exited with code {1}.', command, code)));
           }
         });
       });
@@ -94,12 +94,14 @@ export class ConnectionPool {
       try {
         connectConfig.privateKey = await fs.promises.readFile(cfg.privateKeyPath);
       } catch (err) {
-        throw new Error(`Privater Schlüssel konnte nicht gelesen werden (${cfg.privateKeyPath}): ${String(err)}`);
+        throw new Error(
+          vscode.l10n.t('Could not read private key ({0}): {1}', cfg.privateKeyPath, String(err)),
+        );
       }
       if (cfg.passphrase) {
         const passphrase = await this.creds.getPassphrase(profile);
         if (passphrase === undefined) {
-          throw new Error('Anmeldung abgebrochen.');
+          throw new Error(vscode.l10n.t('Login canceled.'));
         }
         connectConfig.passphrase = passphrase;
       }
@@ -110,7 +112,7 @@ export class ConnectionPool {
     if (passwordAuth) {
       const obtained = await this.creds.getPassword(profile, attempt > 0);
       if (!obtained) {
-        throw new Error('Anmeldung abgebrochen.');
+        throw new Error(vscode.l10n.t('Login canceled.'));
       }
       connectConfig.password = obtained.value;
       if (obtained.source === 'prompt') {
@@ -139,10 +141,12 @@ export class ConnectionPool {
         connectConfig.sock = chain.sock;
       }
     } catch (err) {
-      throw new Error(`Jump-Host-Verbindung fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`);
+      throw new Error(
+        vscode.l10n.t('Jump host connection failed: {0}', err instanceof Error ? err.message : String(err)),
+      );
     }
 
-    log.info(`Verbinde mit ${cfg.username}@${cfg.host}:${cfg.port} …`);
+    log.info(vscode.l10n.t('Connecting to {0}@{1}:{2} …', cfg.username, cfg.host, cfg.port));
     let client: Client;
     try {
       client = await this.spawnClient(connectConfig, `${cfg.host}:${cfg.port}`, onDrop);
@@ -150,7 +154,7 @@ export class ConnectionPool {
       jumpClients.forEach((c) => c.end());
       const message = err instanceof Error ? err.message : String(err);
       if (attempt === 0 && passwordAuth && /authentication/i.test(message)) {
-        log.warn(`Anmeldung fehlgeschlagen für ${profile.displayName}, frage Passwort erneut ab.`);
+        log.warn(vscode.l10n.t('Login failed for {0}, asking for the password again.', profile.displayName));
         this.creds.invalidate(profile);
         return this.connect(profile, attempt + 1, onDrop);
       }
@@ -163,9 +167,9 @@ export class ConnectionPool {
 
     try {
       const sftp = cfg.sudo ? await this.openElevatedSftp(client, profile, 0) : await this.openPlainSftp(client);
-      const suffix = cfg.sudo ? ` (hochgestuft auf ${cfg.sudo.user} via sudo)` : '';
-      const via = jumpClients.length > 0 ? ` über ${jumpClients.length} Jump-Host(s)` : '';
-      log.info(`Verbunden: ${profile.displayName}${via}${suffix}`);
+      const suffix = cfg.sudo ? vscode.l10n.t(' (elevated to {0} via sudo)', cfg.sudo.user) : '';
+      const via = jumpClients.length > 0 ? vscode.l10n.t(' via {0} jump host(s)', jumpClients.length) : '';
+      log.info(vscode.l10n.t('Connected: {0}{1}{2}', profile.displayName, via, suffix));
       return { client, sftp, jumpClients };
     } catch (err) {
       client.end();
@@ -200,7 +204,7 @@ export class ConnectionPool {
       for (let i = 0; i < hops.length; i++) {
         const hop = hops[i];
         const hopCfg = await this.buildHopConnectConfig(profile, hop, sock);
-        log.info(`Jump-Host: verbinde ${hop.username}@${hop.host}:${hop.port} …`);
+        log.info(vscode.l10n.t('Jump host: connecting {0}@{1}:{2} …', hop.username, hop.host, hop.port));
         const client = await this.spawnClient(hopCfg, `${hop.host}:${hop.port}`, onDrop);
         jumpClients.push(client);
         sock = await forwardOut(client, targets[i].host, targets[i].port);
@@ -237,7 +241,7 @@ export class ConnectionPool {
         knownHostsFile: profile.config.knownHostsFile,
         host: hop.host,
         port: hop.port,
-        displayName: `${hop.host} (Jump-Host)`,
+        displayName: vscode.l10n.t('{0} (jump host)', hop.host),
       });
     }
     return cfg;
@@ -253,10 +257,10 @@ export class ConnectionPool {
       serverPath = await probeSftpServer(client);
       if (!serverPath) {
         throw new Error(
-          'sftp-server-Programm auf dem Server nicht gefunden. Bitte "sudo.sftpServerPath" in der sftp.json setzen.',
+          vscode.l10n.t('sftp-server program not found on the server. Please set "sudo.sftpServerPath" in sftp.json.'),
         );
       }
-      log.info(`sftp-server erkannt: ${serverPath}`);
+      log.info(vscode.l10n.t('sftp-server detected: {0}', serverPath));
     }
 
     const needPassword = sudo.password !== undefined;
@@ -265,14 +269,14 @@ export class ConnectionPool {
     if (needPassword) {
       const obtained = await this.creds.getSudoPassword(profile, attempt > 0);
       if (!obtained) {
-        throw new Error('sudo-Passwort-Eingabe abgebrochen.');
+        throw new Error(vscode.l10n.t('sudo password entry canceled.'));
       }
       password = obtained.value;
       prompted = obtained.source === 'prompt';
     }
 
     const command = buildSudoCommand(serverPath, sudo.user, needPassword);
-    log.info(`Hochstufung: ${command}`);
+    log.info(vscode.l10n.t('Elevating: {0}', command));
     try {
       const sftp = await openSudoSftp(client, command, password);
       if (prompted && password !== undefined) {
@@ -282,14 +286,16 @@ export class ConnectionPool {
     } catch (err) {
       const base = err instanceof Error ? err.message : String(err);
       if (needPassword && attempt === 0) {
-        log.warn(`sudo-Hochstufung fehlgeschlagen (${profile.displayName}), frage Passwort erneut ab.`);
+        log.warn(vscode.l10n.t('sudo elevation failed ({0}), asking for the password again.', profile.displayName));
         this.creds.invalidateSudo(profile);
         return this.openElevatedSftp(client, profile, attempt + 1);
       }
       const hint = needPassword
         ? ''
-        : ' Tipp: NOPASSWD in sudoers einrichten oder in der sftp.json "sudo": { "password": true } setzen.';
-      throw new Error(`Root-Hochstufung fehlgeschlagen: ${base}.${hint}`);
+        : vscode.l10n.t(
+            ' Tip: set up NOPASSWD in sudoers, or set "sudo": { "password": true } in sftp.json.',
+          );
+      throw new Error(vscode.l10n.t('Root elevation failed: {0}.{1}', base, hint));
     }
   }
 
@@ -308,13 +314,13 @@ export class ConnectionPool {
           settled = true;
           reject(err);
         } else {
-          log.warn(`Verbindungsfehler (${label})`, err);
+          log.warn(vscode.l10n.t('Connection error ({0})', label), err);
         }
         onDrop();
       });
 
       client.on('close', () => {
-        log.debug(`Verbindung geschlossen: ${label}`);
+        log.debug(vscode.l10n.t('Connection closed: {0}', label));
         onDrop();
       });
 
@@ -357,7 +363,7 @@ export class ConnectionPool {
       await this.disconnect(id);
     }
     if (ids.length > 0) {
-      log.info('Alle SFTP-Verbindungen getrennt.');
+      log.info(vscode.l10n.t('All SFTP connections closed.'));
     }
   }
 }

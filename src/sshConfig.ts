@@ -1,6 +1,7 @@
 import * as os from 'os';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as vscode from 'vscode';
 import { log } from './logger';
 
 export interface SshConfigHost {
@@ -106,6 +107,6 @@ export function readSshConfigHost(alias: string, configFile?: string): SshConfig
   if (!matchedAny) {
     return undefined;
   }
-  log.debug(`~/.ssh/config: Host "${alias}" → ${JSON.stringify(result)}`);
+  log.debug(vscode.l10n.t('~/.ssh/config: host "{0}" → {1}', alias, JSON.stringify(result)));
   return result;
 }

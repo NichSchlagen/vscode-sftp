@@ -1,3 +1,4 @@
+import * as vscode from 'vscode';
 import type { Client, SFTPWrapper } from 'ssh2';
 
 const SAFE_PATH = /^\/[A-Za-z0-9._/-]+$/;
@@ -14,13 +15,13 @@ const CANDIDATE_PATHS = [
 
 export function validateSftpServerPath(path: string): void {
   if (!SAFE_PATH.test(path)) {
-    throw new Error(`Ungültiger sftpServerPath: „${path}“`);
+    throw new Error(vscode.l10n.t('Invalid sftpServerPath: "{0}"', path));
   }
 }
 
 export function validateSudoUser(user: string): void {
   if (!SAFE_USER.test(user)) {
-    throw new Error(`Ungültiger sudo-Benutzer: „${user}“`);
+    throw new Error(vscode.l10n.t('Invalid sudo user: "{0}"', user));
   }
 }
 
@@ -92,7 +93,7 @@ export function openSudoSftp(client: Client, command: string, password?: string)
       typeof protocol.exec !== 'function' ||
       typeof protocol.channelData !== 'function'
     ) {
-      reject(new Error('Diese ssh2-Version unterstützt die Root-Hochstufung nicht.'));
+      reject(new Error(vscode.l10n.t('This ssh2 version does not support root elevation.')));
       return;
     }
 

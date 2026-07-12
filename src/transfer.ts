@@ -45,7 +45,7 @@ export class TransferService {
   ): Promise<boolean> {
     const total = sections.reduce((n, s) => n + s.items.length, 0);
     if (total === 0) {
-      void vscode.window.showInformationMessage(`${title}: keine Änderungen.`);
+      void vscode.window.showInformationMessage(vscode.l10n.t('{0}: no changes.', title));
       return false;
     }
     const lines = [`# ${title}`, ''];
@@ -58,7 +58,7 @@ export class TransferService {
         lines.push(`${section.icon} ${item}`);
       }
       if (section.items.length > 1000) {
-        lines.push(`… und ${section.items.length - 1000} weitere`);
+        lines.push(vscode.l10n.t('… and {0} more', section.items.length - 1000));
       }
       lines.push('');
     }
@@ -69,9 +69,9 @@ export class TransferService {
       .map((s) => `${s.items.length} ${s.label}`)
       .join(', ');
     const hasDeletes = sections.some((s) => s.icon === '🗑' && s.items.length > 0);
-    const confirmLabel = hasDeletes ? 'Ausführen (inkl. Löschen)' : 'Ausführen';
+    const confirmLabel = hasDeletes ? vscode.l10n.t('Run (incl. delete)') : vscode.l10n.t('Run');
     const choice = await vscode.window.showWarningMessage(
-      `${title}: ${summary}. Ausführen?`,
+      vscode.l10n.t('{0}: {1}. Run?', title, summary),
       { modal: true },
       confirmLabel,
     );
@@ -117,10 +117,10 @@ export class TransferService {
       return await task(undefined, source.token);
     } catch (err) {
       if (source.token.isCancellationRequested) {
-        log.warn(`Abgebrochen: ${title}`);
+        log.warn(vscode.l10n.t('Canceled: {0}', title));
         return undefined;
       }
-      void showError(`${title} fehlgeschlagen`, err);
+      void showError(vscode.l10n.t('{0} failed', title), err);
       return undefined;
     } finally {
       this.cancelSources.delete(source);
@@ -254,39 +254,48 @@ export class TransferService {
   async uploadFile(profile: Profile, localPath: string, notify = true): Promise<void> {
     const rel = profile.relFromLocal(localPath);
     if (rel === undefined || rel === '') {
-      void vscode.window.showWarningMessage(`„${localPath}“ liegt außerhalb des SFTP-Kontexts.`);
+      void vscode.window.showWarningMessage(vscode.l10n.t('"{0}" is outside the SFTP context.', localPath));
       return;
     }
     if (profile.isIgnored(rel)) {
-      log.info(`Übersprungen (ignore): ${rel}`);
+      log.info(vscode.l10n.t('Skipped (ignore): {0}', rel));
       return;
     }
-    await this.run(`Upload ${path.basename(localPath)}`, notify, async () => {
+    await this.run(vscode.l10n.t('Upload {0}', path.basename(localPath)), notify, async () => {
       const sftp = await this.pool.sftp(profile);
       if (profile.config.conflictCheck) {
         const conflictMtime = await this.detectConflict(sftp, profile, rel);
         if (conflictMtime !== undefined) {
-          const when = new Date(conflictMtime * 1000).toLocaleString('de-DE');
+          const when = new Date(conflictMtime * 1000).toLocaleString();
+          const overwriteLabel = vscode.l10n.t('Overwrite');
+          const downloadFirstLabel = vscode.l10n.t('Download first');
           const choice = await vscode.window.showWarningMessage(
-            `Konflikt: „${rel}“ wurde auf dem Server seit dem letzten Abgleich geändert (${when}). Wie fortfahren?`,
+            vscode.l10n.t(
+              'Conflict: "{0}" was changed on the server since the last sync ({1}). How to proceed?',
+              rel,
+              when,
+            ),
             { modal: true },
-            'Überschreiben',
-            'Erst herunterladen',
+            overwriteLabel,
+            downloadFirstLabel,
           );
-          if (choice === 'Erst herunterladen') {
+          if (choice === downloadFirstLabel) {
             await this.getFile(sftp, profile, rel);
-            vscode.window.setStatusBarMessage(`$(cloud-download) ${rel} heruntergeladen (Konflikt)`, 5000);
+            vscode.window.setStatusBarMessage(
+              `$(cloud-download) ${vscode.l10n.t('{0} downloaded (conflict)', rel)}`,
+              5000,
+            );
             return;
           }
-          if (choice !== 'Überschreiben') {
-            log.info(`Upload abgebrochen (Konflikt): ${rel}`);
+          if (choice !== overwriteLabel) {
+            log.info(vscode.l10n.t('Upload canceled (conflict): {0}', rel));
             return;
           }
         }
       }
       await this.putFile(sftp, profile, rel);
-      log.info(`Hochgeladen: ${rel} → ${profile.displayName}`);
-      vscode.window.setStatusBarMessage(`$(cloud-upload) ${rel} hochgeladen`, 4000);
+      log.info(vscode.l10n.t('Uploaded: {0} → {1}', rel, profile.displayName));
+      vscode.window.setStatusBarMessage(`$(cloud-upload) ${vscode.l10n.t('{0} uploaded', rel)}`, 4000);
       this.hooks.runDebounced(profile, 'afterUpload', {
         remotePath: this.remoteAbs(profile, rel),
         localPath,
@@ -297,68 +306,82 @@ export class TransferService {
   async downloadFile(profile: Profile, localPath: string, notify = true): Promise<void> {
     const rel = profile.relFromLocal(localPath);
     if (rel === undefined || rel === '') {
-      void vscode.window.showWarningMessage(`„${localPath}“ liegt außerhalb des SFTP-Kontexts.`);
+      void vscode.window.showWarningMessage(vscode.l10n.t('"{0}" is outside the SFTP context.', localPath));
       return;
     }
     await this.downloadFileRel(profile, rel, notify);
   }
 
   async downloadFileRel(profile: Profile, rel: string, notify = true): Promise<void> {
-    await this.run(`Download ${path.posix.basename(rel) || rel}`, notify, async () => {
+    await this.run(vscode.l10n.t('Download {0}', path.posix.basename(rel) || rel), notify, async () => {
       const sftp = await this.pool.sftp(profile);
       const remote = await ops.exists(sftp, this.remoteAbs(profile, rel));
       if (!remote) {
-        void vscode.window.showWarningMessage(`Remote-Datei existiert nicht: ${this.remoteAbs(profile, rel)}`);
+        void vscode.window.showWarningMessage(
+          vscode.l10n.t('Remote file does not exist: {0}', this.remoteAbs(profile, rel)),
+        );
         return;
       }
       await this.getFile(sftp, profile, rel);
-      log.info(`Heruntergeladen: ${rel} ← ${profile.displayName}`);
-      vscode.window.setStatusBarMessage(`$(cloud-download) ${rel} heruntergeladen`, 4000);
+      log.info(vscode.l10n.t('Downloaded: {0} ← {1}', rel, profile.displayName));
+      vscode.window.setStatusBarMessage(`$(cloud-download) ${vscode.l10n.t('{0} downloaded', rel)}`, 4000);
     });
   }
 
   async uploadDir(profile: Profile, localDir: string, notify = true): Promise<void> {
     const baseRel = profile.relFromLocal(localDir);
     if (baseRel === undefined) {
-      void vscode.window.showWarningMessage(`„${localDir}“ liegt außerhalb des SFTP-Kontexts.`);
+      void vscode.window.showWarningMessage(vscode.l10n.t('"{0}" is outside the SFTP context.', localDir));
       return;
     }
-    await this.run(`Upload ${path.basename(localDir) || profile.displayName}`, notify, async (progress, token) => {
-      const sftp = await this.pool.sftp(profile);
-      await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, baseRel) });
-      const { files, dirs } = await this.walkLocal(profile, localDir);
-      await this.ensureDir(sftp, profile, this.remoteAbs(profile, baseRel));
-      for (const dir of [...dirs].sort()) {
-        await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
-      }
-      await this.uploadMany(sftp, profile, [...files.keys()], progress, token);
-      log.info(`Ordner hochgeladen: ${baseRel || '/'} (${files.size} Dateien) → ${profile.displayName}`);
-      this.hooks.runDebounced(profile, 'afterUpload', { remotePath: this.remoteAbs(profile, baseRel) });
-    });
+    await this.run(
+      vscode.l10n.t('Upload {0}', path.basename(localDir) || profile.displayName),
+      notify,
+      async (progress, token) => {
+        const sftp = await this.pool.sftp(profile);
+        await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, baseRel) });
+        const { files, dirs } = await this.walkLocal(profile, localDir);
+        await this.ensureDir(sftp, profile, this.remoteAbs(profile, baseRel));
+        for (const dir of [...dirs].sort()) {
+          await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
+        }
+        await this.uploadMany(sftp, profile, [...files.keys()], progress, token);
+        log.info(
+          vscode.l10n.t('Folder uploaded: {0} ({1} files) → {2}', baseRel || '/', files.size, profile.displayName),
+        );
+        this.hooks.runDebounced(profile, 'afterUpload', { remotePath: this.remoteAbs(profile, baseRel) });
+      },
+    );
   }
 
   async downloadDirRel(profile: Profile, baseRel: string, notify = true): Promise<void> {
-    await this.run(`Download ${path.posix.basename(baseRel) || profile.displayName}`, notify, async (progress, token) => {
-      const sftp = await this.pool.sftp(profile);
-      const remoteBase = this.remoteAbs(profile, baseRel);
-      const walked = await ops.walk(sftp, remoteBase, (rel) =>
-        profile.isIgnored(baseRel ? `${baseRel}/${rel}` : rel),
-      );
-      await fs.promises.mkdir(this.localAbs(profile, baseRel), { recursive: true });
-      for (const dir of [...walked.dirs].sort()) {
-        const rel = baseRel ? `${baseRel}/${dir}` : dir;
-        await fs.promises.mkdir(this.localAbs(profile, rel), { recursive: true });
-      }
-      const rels = [...walked.files.keys()].map((rel) => (baseRel ? `${baseRel}/${rel}` : rel));
-      await this.downloadMany(sftp, profile, rels, progress, token);
-      log.info(`Ordner heruntergeladen: ${baseRel || '/'} (${rels.length} Dateien) ← ${profile.displayName}`);
-    });
+    await this.run(
+      vscode.l10n.t('Download {0}', path.posix.basename(baseRel) || profile.displayName),
+      notify,
+      async (progress, token) => {
+        const sftp = await this.pool.sftp(profile);
+        const remoteBase = this.remoteAbs(profile, baseRel);
+        const walked = await ops.walk(sftp, remoteBase, (rel) =>
+          profile.isIgnored(baseRel ? `${baseRel}/${rel}` : rel),
+        );
+        await fs.promises.mkdir(this.localAbs(profile, baseRel), { recursive: true });
+        for (const dir of [...walked.dirs].sort()) {
+          const rel = baseRel ? `${baseRel}/${dir}` : dir;
+          await fs.promises.mkdir(this.localAbs(profile, rel), { recursive: true });
+        }
+        const rels = [...walked.files.keys()].map((rel) => (baseRel ? `${baseRel}/${rel}` : rel));
+        await this.downloadMany(sftp, profile, rels, progress, token);
+        log.info(
+          vscode.l10n.t('Folder downloaded: {0} ({1} files) ← {2}', baseRel || '/', rels.length, profile.displayName),
+        );
+      },
+    );
   }
 
   async downloadDir(profile: Profile, localDir: string, notify = true): Promise<void> {
     const baseRel = profile.relFromLocal(localDir);
     if (baseRel === undefined) {
-      void vscode.window.showWarningMessage(`„${localDir}“ liegt außerhalb des SFTP-Kontexts.`);
+      void vscode.window.showWarningMessage(vscode.l10n.t('"{0}" is outside the SFTP context.', localDir));
       return;
     }
     await this.downloadDirRel(profile, baseRel, notify);
@@ -420,9 +443,9 @@ export class TransferService {
   }
 
   async syncLocalToRemote(profile: Profile, mirror: boolean, preview: boolean): Promise<void> {
-    await this.run(`Sync Lokal → Remote (${profile.displayName})`, true, async (progress, token) => {
+    await this.run(vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
-      progress?.report({ message: 'Analysiere Dateibestand …' });
+      progress?.report({ message: vscode.l10n.t('Analyzing files …') });
       const local = await this.walkLocal(profile, profile.localRoot);
       await this.ensureDir(sftp, profile, profile.config.remotePath);
       const remote = await ops.walk(sftp, profile.config.remotePath, (rel) => profile.isIgnored(rel));
@@ -440,9 +463,9 @@ export class TransferService {
         : [];
 
       if (preview || mirror) {
-        const ok = await this.presentPlan(`Sync Lokal → Remote (${profile.displayName})`, [
-          { icon: '⬆', label: 'hochladen', items: toUpload.sort() },
-          { icon: '🗑', label: 'remote löschen', items: [...toDeleteFiles].sort() },
+        const ok = await this.presentPlan(vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName), [
+          { icon: '⬆', label: vscode.l10n.t('upload'), items: toUpload.sort() },
+          { icon: '🗑', label: vscode.l10n.t('delete remote'), items: [...toDeleteFiles].sort() },
         ]);
         if (!ok) {
           return;
@@ -461,11 +484,13 @@ export class TransferService {
         }
         for (const dir of obsoleteDirs) {
           await ops.rmdir(sftp, this.remoteAbs(profile, dir)).catch((err) =>
-            log.warn(`Verzeichnis nicht gelöscht: ${dir}`, err),
+            log.warn(vscode.l10n.t('Directory not deleted: {0}', dir), err),
           );
         }
       }
-      const summary = `Sync Lokal → Remote: ${toUpload.length} hochgeladen${mirror ? `, ${toDeleteFiles.length} gelöscht` : ''}`;
+      const summary = mirror
+        ? vscode.l10n.t('Sync: Local → Remote: {0} uploaded, {1} deleted', toUpload.length, toDeleteFiles.length)
+        : vscode.l10n.t('Sync: Local → Remote: {0} uploaded', toUpload.length);
       log.info(summary);
       vscode.window.setStatusBarMessage(`$(check) ${summary}`, 6000);
       await this.hooks.run(profile, 'afterSync');
@@ -473,9 +498,9 @@ export class TransferService {
   }
 
   async syncRemoteToLocal(profile: Profile, mirror: boolean, preview: boolean): Promise<void> {
-    await this.run(`Sync Remote → Lokal (${profile.displayName})`, true, async (progress, token) => {
+    await this.run(vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
-      progress?.report({ message: 'Analysiere Dateibestand …' });
+      progress?.report({ message: vscode.l10n.t('Analyzing files …') });
       const remote = await ops.walk(sftp, profile.config.remotePath, (rel) => profile.isIgnored(rel));
       const local = await this.walkLocal(profile, profile.localRoot);
 
@@ -492,9 +517,9 @@ export class TransferService {
         : [];
 
       if (preview || mirror) {
-        const ok = await this.presentPlan(`Sync Remote → Lokal (${profile.displayName})`, [
-          { icon: '⬇', label: 'herunterladen', items: toDownload.sort() },
-          { icon: '🗑', label: 'lokal löschen', items: [...toDeleteFiles].sort() },
+        const ok = await this.presentPlan(vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName), [
+          { icon: '⬇', label: vscode.l10n.t('download'), items: toDownload.sort() },
+          { icon: '🗑', label: vscode.l10n.t('delete local'), items: [...toDeleteFiles].sort() },
         ]);
         if (!ok) {
           return;
@@ -515,7 +540,9 @@ export class TransferService {
           await fs.promises.rm(this.localAbs(profile, dir), { recursive: true, force: true }).catch(() => undefined);
         }
       }
-      const summary = `Sync Remote → Lokal: ${toDownload.length} heruntergeladen${mirror ? `, ${toDeleteFiles.length} gelöscht` : ''}`;
+      const summary = mirror
+        ? vscode.l10n.t('Sync: Remote → Local: {0} downloaded, {1} deleted', toDownload.length, toDeleteFiles.length)
+        : vscode.l10n.t('Sync: Remote → Local: {0} downloaded', toDownload.length);
       log.info(summary);
       vscode.window.setStatusBarMessage(`$(check) ${summary}`, 6000);
     });
@@ -523,9 +550,9 @@ export class TransferService {
 
   /** Beide Richtungen, neueste Version gewinnt; es wird nichts gelöscht. */
   async syncBoth(profile: Profile, preview: boolean): Promise<void> {
-    await this.run(`Sync beide Richtungen (${profile.displayName})`, true, async (progress, token) => {
+    await this.run(vscode.l10n.t('Sync: Both directions ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
-      progress?.report({ message: 'Analysiere Dateibestand …' });
+      progress?.report({ message: vscode.l10n.t('Analyzing files …') });
       const local = await this.walkLocal(profile, profile.localRoot);
       await this.ensureDir(sftp, profile, profile.config.remotePath);
       const remote = await ops.walk(sftp, profile.config.remotePath, (rel) => profile.isIgnored(rel));
@@ -550,9 +577,9 @@ export class TransferService {
       }
 
       if (preview) {
-        const ok = await this.presentPlan(`Sync beide Richtungen (${profile.displayName})`, [
-          { icon: '⬆', label: 'hochladen', items: toUpload.sort() },
-          { icon: '⬇', label: 'herunterladen', items: toDownload.sort() },
+        const ok = await this.presentPlan(vscode.l10n.t('Sync: Both directions ({0})', profile.displayName), [
+          { icon: '⬆', label: vscode.l10n.t('upload'), items: toUpload.sort() },
+          { icon: '⬇', label: vscode.l10n.t('download'), items: toDownload.sort() },
         ]);
         if (!ok) {
           return;
@@ -568,7 +595,11 @@ export class TransferService {
       await this.uploadMany(sftp, profile, toUpload, progress, token);
       await this.downloadMany(sftp, profile, toDownload, progress, token);
 
-      const summary = `Sync beide Richtungen: ${toUpload.length} hochgeladen, ${toDownload.length} heruntergeladen`;
+      const summary = vscode.l10n.t(
+        'Sync: Both directions: {0} uploaded, {1} downloaded',
+        toUpload.length,
+        toDownload.length,
+      );
       log.info(summary);
       vscode.window.setStatusBarMessage(`$(check) ${summary}`, 6000);
       await this.hooks.run(profile, 'afterSync');
@@ -599,24 +630,24 @@ export class TransferService {
       return;
     }
     const remotePath = this.remoteAbs(profile, rel);
-    await this.run(`Lösche ${rel}`, notify, async () => {
+    await this.run(vscode.l10n.t('Deleting {0}', rel), notify, async () => {
       const sftp = await this.pool.sftp(profile);
       const stats = await ops.exists(sftp, remotePath);
       if (!stats) {
         if (notify) {
-          void vscode.window.showInformationMessage(`Remote existiert nicht: ${remotePath}`);
+          void vscode.window.showInformationMessage(vscode.l10n.t('Remote does not exist: {0}', remotePath));
         }
         return;
       }
       await ops.rmrf(sftp, remotePath);
-      log.info(`Remote gelöscht: ${remotePath} (${profile.displayName})`);
+      log.info(vscode.l10n.t('Remote deleted: {0} ({1})', remotePath, profile.displayName));
     });
   }
 
   /** Beliebige lokale Datei/Ordner in ein Remote-Verzeichnis laden (Drag & Drop, „Hierher hochladen“). */
   async uploadExternal(profile: Profile, localFsPath: string, remoteDir: string): Promise<void> {
     const name = path.basename(localFsPath);
-    await this.run(`Upload ${name} → ${remoteDir}`, true, async (progress, token) => {
+    await this.run(vscode.l10n.t('Upload {0} → {1}', name, remoteDir), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
       const stats = await fs.promises.stat(localFsPath);
       if (stats.isFile()) {
@@ -656,7 +687,7 @@ export class TransferService {
           }),
         ),
       );
-      log.info(`Hochgeladen: ${name} (${files.length} Dateien) → ${remoteDir}`);
+      log.info(vscode.l10n.t('Uploaded: {0} ({1} files) → {2}', name, files.length, remoteDir));
     });
   }
 }

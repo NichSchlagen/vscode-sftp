@@ -35,15 +35,15 @@ export class HookRunner {
   private async runCommands(profile: Profile, commands: string[], ctx: HookContext, event: HookEvent): Promise<void> {
     for (const raw of commands) {
       const command = this.substitute(raw, profile, ctx);
-      log.info(`Hook ${event} (${profile.displayName}): ${command}`);
+      log.info(vscode.l10n.t('Hook {0} ({1}): {2}', event, profile.displayName, command));
       try {
         const output = await this.pool.exec(profile, command);
         const trimmed = output.trim();
         if (trimmed) {
-          log.info(`Hook-Ausgabe: ${trimmed}`);
+          log.info(vscode.l10n.t('Hook output: {0}', trimmed));
         }
       } catch (err) {
-        void showError(`Hook „${event}" fehlgeschlagen: ${command}`, err);
+        void showError(vscode.l10n.t('Hook "{0}" failed: {1}', event, command), err);
         break; // bei Fehler die restlichen Befehle nicht ausführen
       }
     }

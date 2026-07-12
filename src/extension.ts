@@ -111,18 +111,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           }
           const localStats = await fs.promises.stat(document.uri.fsPath);
           if (remoteStats.mtime * 1000 > localStats.mtimeMs + 1000) {
-            log.info(`Remote ist neuer, lade herunter: ${rel}`);
+            log.info(vscode.l10n.t('Remote is newer, downloading: {0}', rel));
             await transfer.downloadFile(profile, document.uri.fsPath, false);
           }
         } catch (err) {
-          log.warn(`downloadOnOpen fehlgeschlagen: ${rel}`, err);
+          log.warn(vscode.l10n.t('downloadOnOpen failed: {0}', rel), err);
         }
       })();
     }),
   );
 
   await configs.reload();
-  log.info('SFTP-Erweiterung aktiviert.');
+  log.info(vscode.l10n.t('SFTP extension activated.'));
 }
 
 export function deactivate(): void {

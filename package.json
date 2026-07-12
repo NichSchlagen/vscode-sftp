@@ -1,10 +1,11 @@
 {
   "name": "sftp-sync",
   "displayName": "SFTP Sync",
-  "description": "SFTP-Upload, -Download und -Sync für VS Code – konfiguriert über .vscode/sftp.json pro Projekt. Mit Upload-on-Save, Remote-Explorer, Diff, Watcher und Profilen.",
+  "description": "%extension.description%",
   "version": "0.1.0",
   "publisher": "NichSchlagen",
   "license": "MIT",
+  "l10n": "./l10n",
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -27,33 +28,33 @@
   ],
   "contributes": {
     "commands": [
-      { "command": "sftp.createConfig", "category": "SFTP", "title": "Konfiguration erstellen (sftp.json)" },
-      { "command": "sftp.testConnection", "category": "SFTP", "title": "Verbindung testen" },
-      { "command": "sftp.switchProfile", "category": "SFTP", "title": "Profil wechseln" },
-      { "command": "sftp.uploadFile", "category": "SFTP", "title": "Datei hochladen" },
-      { "command": "sftp.uploadFolder", "category": "SFTP", "title": "Ordner hochladen" },
-      { "command": "sftp.downloadFile", "category": "SFTP", "title": "Datei herunterladen" },
-      { "command": "sftp.downloadFolder", "category": "SFTP", "title": "Ordner herunterladen" },
-      { "command": "sftp.syncLocalToRemote", "category": "SFTP", "title": "Sync: Lokal → Remote" },
-      { "command": "sftp.syncRemoteToLocal", "category": "SFTP", "title": "Sync: Remote → Lokal" },
-      { "command": "sftp.syncBoth", "category": "SFTP", "title": "Sync: Beide Richtungen (neueste gewinnt)" },
-      { "command": "sftp.diff", "category": "SFTP", "title": "Mit Remote vergleichen (Diff)" },
-      { "command": "sftp.deleteRemote", "category": "SFTP", "title": "Remote-Gegenstück löschen" },
-      { "command": "sftp.toggleUploadOnSave", "category": "SFTP", "title": "Upload bei Speichern ein-/ausschalten" },
-      { "command": "sftp.showLog", "category": "SFTP", "title": "Log anzeigen" },
-      { "command": "sftp.cancelTransfers", "category": "SFTP", "title": "Übertragungen abbrechen" },
-      { "command": "sftp.disconnect", "category": "SFTP", "title": "Verbindungen trennen" },
-      { "command": "sftp.clearPasswords", "category": "SFTP", "title": "Gespeicherte Passwörter löschen" },
-      { "command": "sftp.showMenu", "category": "SFTP", "title": "Schnellmenü" },
-      { "command": "sftpExplorer.refresh", "category": "SFTP", "title": "Aktualisieren", "icon": "$(refresh)" },
-      { "command": "sftpExplorer.download", "category": "SFTP", "title": "Herunterladen" },
-      { "command": "sftpExplorer.uploadHere", "category": "SFTP", "title": "Dateien hierher hochladen…" },
-      { "command": "sftpExplorer.delete", "category": "SFTP", "title": "Löschen" },
-      { "command": "sftpExplorer.rename", "category": "SFTP", "title": "Umbenennen…" },
-      { "command": "sftpExplorer.newFile", "category": "SFTP", "title": "Neue Datei…" },
-      { "command": "sftpExplorer.newFolder", "category": "SFTP", "title": "Neuer Ordner…" },
-      { "command": "sftpExplorer.chmod", "category": "SFTP", "title": "Rechte ändern (chmod)…" },
-      { "command": "sftpExplorer.copyPath", "category": "SFTP", "title": "Remote-Pfad kopieren" }
+      { "command": "sftp.createConfig", "category": "SFTP", "title": "%command.sftp.createConfig%" },
+      { "command": "sftp.testConnection", "category": "SFTP", "title": "%command.sftp.testConnection%" },
+      { "command": "sftp.switchProfile", "category": "SFTP", "title": "%command.sftp.switchProfile%" },
+      { "command": "sftp.uploadFile", "category": "SFTP", "title": "%command.sftp.uploadFile%" },
+      { "command": "sftp.uploadFolder", "category": "SFTP", "title": "%command.sftp.uploadFolder%" },
+      { "command": "sftp.downloadFile", "category": "SFTP", "title": "%command.sftp.downloadFile%" },
+      { "command": "sftp.downloadFolder", "category": "SFTP", "title": "%command.sftp.downloadFolder%" },
+      { "command": "sftp.syncLocalToRemote", "category": "SFTP", "title": "%command.sftp.syncLocalToRemote%" },
+      { "command": "sftp.syncRemoteToLocal", "category": "SFTP", "title": "%command.sftp.syncRemoteToLocal%" },
+      { "command": "sftp.syncBoth", "category": "SFTP", "title": "%command.sftp.syncBoth%" },
+      { "command": "sftp.diff", "category": "SFTP", "title": "%command.sftp.diff%" },
+      { "command": "sftp.deleteRemote", "category": "SFTP", "title": "%command.sftp.deleteRemote%" },
+      { "command": "sftp.toggleUploadOnSave", "category": "SFTP", "title": "%command.sftp.toggleUploadOnSave%" },
+      { "command": "sftp.showLog", "category": "SFTP", "title": "%command.sftp.showLog%" },
+      { "command": "sftp.cancelTransfers", "category": "SFTP", "title": "%command.sftp.cancelTransfers%" },
+      { "command": "sftp.disconnect", "category": "SFTP", "title": "%command.sftp.disconnect%" },
+      { "command": "sftp.clearPasswords", "category": "SFTP", "title": "%command.sftp.clearPasswords%" },
+      { "command": "sftp.showMenu", "category": "SFTP", "title": "%command.sftp.showMenu%" },
+      { "command": "sftpExplorer.refresh", "category": "SFTP", "title": "%command.sftpExplorer.refresh%", "icon": "$(refresh)" },
+      { "command": "sftpExplorer.download", "category": "SFTP", "title": "%command.sftpExplorer.download%" },
+      { "command": "sftpExplorer.uploadHere", "category": "SFTP", "title": "%command.sftpExplorer.uploadHere%" },
+      { "command": "sftpExplorer.delete", "category": "SFTP", "title": "%command.sftpExplorer.delete%" },
+      { "command": "sftpExplorer.rename", "category": "SFTP", "title": "%command.sftpExplorer.rename%" },
+      { "command": "sftpExplorer.newFile", "category": "SFTP", "title": "%command.sftpExplorer.newFile%" },
+      { "command": "sftpExplorer.newFolder", "category": "SFTP", "title": "%command.sftpExplorer.newFolder%" },
+      { "command": "sftpExplorer.chmod", "category": "SFTP", "title": "%command.sftpExplorer.chmod%" },
+      { "command": "sftpExplorer.copyPath", "category": "SFTP", "title": "%command.sftpExplorer.copyPath%" }
     ],
     "menus": {
       "commandPalette": [
@@ -104,13 +105,13 @@
     },
     "views": {
       "sftp-container": [
-        { "id": "sftpExplorer", "name": "Remote-Explorer", "icon": "resources/sftp.svg" }
+        { "id": "sftpExplorer", "name": "%view.sftpExplorer.name%", "icon": "resources/sftp.svg" }
       ]
     },
     "viewsWelcome": [
       {
         "view": "sftpExplorer",
-        "contents": "Keine SFTP-Konfiguration gefunden.\n[Konfiguration erstellen](command:sftp.createConfig)\nLege eine Datei „.vscode/sftp.json“ im Projekt an, um loszulegen.",
+        "contents": "%viewsWelcome.sftpExplorer%",
         "when": "!sftp.hasConfig"
       }
     ],
@@ -121,7 +122,7 @@
           "type": "string",
           "enum": ["debug", "info", "warn", "error"],
           "default": "info",
-          "description": "Detailgrad des SFTP-Logs im Output-Panel."
+          "description": "%config.sftp.logLevel.description%"
         }
       }
     },
