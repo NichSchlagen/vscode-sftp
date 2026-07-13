@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as os from 'os';
 import { parse as parseJsonc, ParseError } from 'jsonc-parser';
-import { minimatch } from 'minimatch';
+import { Minimatch } from 'minimatch';
 import { HostKeyChecking, defaultKnownHostsFile } from './hostkeys';
 import { readSshConfigHost } from './sshConfig';
 import { log, showError } from './logger';
@@ -70,6 +70,62 @@ export interface ResolvedConfig {
 }
 
 type RawConfig = Record<string, unknown>;
+
+/** Kompilierte Ignore-Regel (gitignore-ähnliche Semantik). */
+interface IgnoreRule {
+  /** true bei "!muster" – nimmt zuvor ignorierte Pfade wieder auf. */
+  negated: boolean;
+  /** Matcher für den Pfad selbst (inkl. Inhalte gematchter Verzeichnisse). */
+  matchers: Minimatch[];
+  /** Matcher für Verzeichnisse, deren gesamter Inhalt vom Muster erfasst wird (z. B. Basis von "foo/**"). */
+  dirMatchers: Minimatch[];
+}
+
+const MM_OPTS = { dot: true } as const;
+
+/**
+ * Übersetzt Ignore-Muster in Regeln:
+ * - "!muster" negiert (Datei wird wieder aufgenommen, sofern kein Elternordner ignoriert ist),
+ * - Muster ohne "/" gelten in jeder Tiefe (wie .gitignore),
+ * - führendes "/" verankert am Projektstamm,
+ * - Muster, die ein Verzeichnis treffen, erfassen auch dessen Inhalt.
+ */
+function compileIgnore(patterns: string[]): IgnoreRule[] {
+  const rules: IgnoreRule[] = [];
+  for (const raw of patterns) {
+    let p = raw.trim();
+    let negated = false;
+    if (p.startsWith('!')) {
+      negated = true;
+      p = p.slice(1);
+    }
+    const anchored = p.startsWith('/');
+    p = p.replace(/^\/+/, '').replace(/\/+$/, '');
+    if (!p) {
+      continue;
+    }
+    const variants = new Set<string>([p, `${p}/**`]);
+    if (!anchored && !p.includes('/')) {
+      // ohne Slash: in jeder Tiefe gültig (gitignore-Verhalten)
+      variants.add(`**/${p}`);
+      variants.add(`**/${p}/**`);
+    }
+    const matchers = [...variants].map((v) => new Minimatch(v, MM_OPTS));
+    const dirMatchers: Minimatch[] = [];
+    if (p.endsWith('/**')) {
+      // "foo/**": Verzeichnis foo selbst bleibt, Inhalt ist komplett erfasst
+      const base = p.slice(0, -3);
+      if (base) {
+        dirMatchers.push(new Minimatch(base, MM_OPTS));
+        if (!anchored && !base.includes('/')) {
+          dirMatchers.push(new Minimatch(`**/${base}`, MM_OPTS));
+        }
+      }
+    }
+    rules.push({ negated, matchers, dirMatchers });
+  }
+  return rules;
+}
 
 function expandHome(p: string): string {
   if (p === '~') {
@@ -298,6 +354,9 @@ function resolveRaw(raw: RawConfig, errors: string[]): ResolvedConfig | undefine
 
 export class Profile {
   readonly localRoot: string;
+  private readonly ignoreRules: IgnoreRule[];
+  private readonly hasNegation: boolean;
+  private readonly ignoreCache = new Map<string, boolean>();
 
   constructor(
     readonly id: string,
@@ -305,6 +364,8 @@ export class Profile {
     readonly config: ResolvedConfig,
   ) {
     this.localRoot = config.context ? path.resolve(folder.uri.fsPath, config.context) : folder.uri.fsPath;
+    this.ignoreRules = compileIgnore(config.ignore);
+    this.hasNegation = this.ignoreRules.some((r) => r.negated);
   }
 
   get displayName(): string {
@@ -353,6 +414,12 @@ export class Profile {
     return rel === '' ? this.localRoot : path.join(this.localRoot, ...rel.split('/'));
   }
 
+  /**
+   * Gitignore-ähnliche Auswertung: Regeln werden der Reihe nach angewendet,
+   * die letzte passende Regel gewinnt ("!" nimmt wieder auf). Liegt ein
+   * Elternverzeichnis auf der Ignore-Liste, ist eine Wiederaufnahme darunter
+   * nicht möglich (wie bei .gitignore).
+   */
   isIgnored(rel: string): boolean {
     if (!rel) {
       return false;
@@ -360,22 +427,57 @@ export class Profile {
     if (rel === '.vscode/sftp.json') {
       return true; // Zugangsdaten niemals übertragen
     }
-    for (const pattern of this.config.ignore) {
-      const trimmed = pattern.replace(/\/+$/, '');
-      if (!trimmed) {
-        continue;
-      }
-      if (minimatch(rel, trimmed, { dot: true })) {
-        return true;
-      }
-      if (minimatch(rel, `${trimmed}/**`, { dot: true })) {
-        return true;
-      }
-      if (!trimmed.includes('/') && rel.split('/').some((seg) => minimatch(seg, trimmed, { dot: true }))) {
-        return true;
+    const cached = this.ignoreCache.get(rel);
+    if (cached !== undefined) {
+      return cached;
+    }
+    let verdict: boolean | undefined;
+    for (const rule of this.ignoreRules) {
+      if (rule.matchers.some((m) => m.match(rel))) {
+        verdict = !rule.negated;
       }
     }
-    return false;
+    let result = verdict === true;
+    if (!result) {
+      // Elternregel: unter einem ignorierten Verzeichnis gibt es kein Zurück
+      const slash = rel.lastIndexOf('/');
+      if (slash > 0 && this.isIgnored(rel.slice(0, slash))) {
+        result = true;
+      }
+    }
+    if (this.ignoreCache.size > 20000) {
+      this.ignoreCache.clear();
+    }
+    this.ignoreCache.set(rel, result);
+    return result;
+  }
+
+  /**
+   * true, wenn ein Verzeichnis beim Rekursieren komplett übersprungen werden
+   * darf: entweder ist es selbst ignoriert, oder sein gesamter Inhalt ist
+   * erfasst (z. B. "cache/**") und kein "!"-Muster könnte darunter greifen.
+   */
+  shouldPruneDir(rel: string): boolean {
+    if (!rel) {
+      return false;
+    }
+    if (this.isIgnored(rel)) {
+      return true;
+    }
+    const contentsIgnored = this.ignoreRules.some(
+      (r) => !r.negated && r.dirMatchers.some((m) => m.match(rel)),
+    );
+    if (!contentsIgnored) {
+      return false;
+    }
+    if (!this.hasNegation) {
+      return true;
+    }
+    // Könnte ein Negationsmuster einen Pfad unterhalb von rel wieder aufnehmen?
+    const negationInside = this.ignoreRules.some(
+      (r) => r.negated && r.matchers.some((m) => m.match(rel, true)),
+    );
+    return !negationInside;
   }
 
   remoteUri(remotePath: string): vscode.Uri {

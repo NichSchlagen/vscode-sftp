@@ -223,7 +223,7 @@ export async function listDir(sftp: SFTPWrapper, dir: string): Promise<RemoteEnt
 export async function walk(
   sftp: SFTPWrapper,
   base: string,
-  isIgnored: (rel: string) => boolean,
+  isIgnored: (rel: string, isDir: boolean) => boolean,
 ): Promise<RemoteWalk> {
   const files = new Map<string, { size: number; mtime: number }>();
   const dirs = new Set<string>();
@@ -234,7 +234,7 @@ export async function walk(
     }
     for (const entry of await listDir(sftp, dir)) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-      if (isIgnored(rel)) {
+      if (isIgnored(rel, entry.isDir)) {
         continue;
       }
       if (entry.isDir) {

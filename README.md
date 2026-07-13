@@ -66,11 +66,38 @@ Das Passwort wird beim ersten Verbinden abgefragt und kann auf Wunsch sicher im 
 | `confirmSync` | boolean | `false` | Vor jedem Sync eine Vorschau (Dry-Run) bestätigen |
 | `uploadOnSave` | boolean | `false` | Beim Speichern automatisch hochladen |
 | `downloadOnOpen` | boolean | `false` | Beim Öffnen neuere Remote-Version holen |
-| `ignore` | string[] | `[".git", ".vscode", ".DS_Store"]` | Glob-Muster, die übersprungen werden |
+| `ignore` | string[] | `[".git", ".vscode", ".DS_Store"]` | Glob-Muster (gitignore-ähnlich, inkl. `!`-Negation), die übersprungen werden – siehe unten |
 | `watcher` | object | – | `{ "files": "dist/**", "autoUpload": true, "autoDelete": false }` |
 | `concurrency` | number | `4` | Parallele Dateiübertragungen |
 | `connectTimeout` | number | `10000` | Verbindungs-Timeout (ms) |
 | `keepaliveInterval` | number | `15000` | Keepalive-Intervall (ms) |
+
+### Ignore-Muster
+
+Die `ignore`-Liste arbeitet gitignore-ähnlich:
+
+- `**`-Globs, z. B. `**/*.log` oder `**/node_modules/**`
+- Muster ohne `/` (z. B. `.DS_Store`, `*.tmp`) gelten in jeder Verzeichnistiefe
+- Führendes `/` verankert das Muster am Projektstamm (z. B. `/build`)
+- `!muster` nimmt zuvor ignorierte Pfade wieder auf – die letzte passende Regel gewinnt
+- Trifft ein Muster ein Verzeichnis, ist auch dessen gesamter Inhalt ignoriert; unterhalb eines ignorierten Verzeichnisses ist keine Wiederaufnahme per `!` möglich. Um einzelne Dateien in einem Ordner zu behalten, den Ordnerinhalt mit `ordner/**` ignorieren (nicht `ordner`).
+
+```jsonc
+"ignore": [
+  "**/.git/**",
+  "**/.DS_Store",
+  "**/node_modules/**",
+  "**/*.log",
+  "**/*.tmp",
+  "cache/**",
+  "!cache/cache-cleanup.php", // diese Datei trotzdem übertragen
+  "avim/files/**",
+  "!avim/files/.gitkeep",
+  "scripts/**"
+]
+```
+
+Die Datei `.vscode/sftp.json` wird unabhängig davon immer ignoriert.
 
 ### Mehrere Profile (dev/prod)
 

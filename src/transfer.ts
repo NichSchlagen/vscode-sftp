@@ -220,22 +220,31 @@ export class TransferService {
       for (const entry of entries) {
         const childAbs = path.join(abs, entry.name);
         const rel = profile.relFromLocal(childAbs);
-        if (rel === undefined || profile.isIgnored(rel)) {
+        if (rel === undefined) {
           continue;
         }
         if (entry.isDirectory()) {
+          if (profile.shouldPruneDir(rel)) {
+            continue;
+          }
           dirs.add(rel);
           await visit(childAbs, depth + 1);
         } else if (entry.isFile()) {
+          if (profile.isIgnored(rel)) {
+            continue;
+          }
           const stats = await fs.promises.stat(childAbs);
           files.set(rel, { size: stats.size, mtimeMs: stats.mtimeMs });
         } else if (entry.isSymbolicLink()) {
           try {
             const stats = await fs.promises.stat(childAbs);
             if (stats.isDirectory()) {
+              if (profile.shouldPruneDir(rel)) {
+                continue;
+              }
               dirs.add(rel);
               await visit(childAbs, depth + 1);
-            } else if (stats.isFile()) {
+            } else if (stats.isFile() && !profile.isIgnored(rel)) {
               files.set(rel, { size: stats.size, mtimeMs: stats.mtimeMs });
             }
           } catch {
@@ -361,9 +370,10 @@ export class TransferService {
       async (progress, token) => {
         const sftp = await this.pool.sftp(profile);
         const remoteBase = this.remoteAbs(profile, baseRel);
-        const walked = await ops.walk(sftp, remoteBase, (rel) =>
-          profile.isIgnored(baseRel ? `${baseRel}/${rel}` : rel),
-        );
+        const walked = await ops.walk(sftp, remoteBase, (rel, isDir) => {
+          const full = baseRel ? `${baseRel}/${rel}` : rel;
+          return isDir ? profile.shouldPruneDir(full) : profile.isIgnored(full);
+        });
         await fs.promises.mkdir(this.localAbs(profile, baseRel), { recursive: true });
         for (const dir of [...walked.dirs].sort()) {
           const rel = baseRel ? `${baseRel}/${dir}` : dir;
@@ -448,7 +458,9 @@ export class TransferService {
       progress?.report({ message: vscode.l10n.t('Analyzing files …') });
       const local = await this.walkLocal(profile, profile.localRoot);
       await this.ensureDir(sftp, profile, profile.config.remotePath);
-      const remote = await ops.walk(sftp, profile.config.remotePath, (rel) => profile.isIgnored(rel));
+      const remote = await ops.walk(sftp, profile.config.remotePath, (rel, isDir) =>
+        isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel),
+      );
 
       const toUpload: string[] = [];
       for (const [rel, info] of local.files) {
@@ -501,7 +513,9 @@ export class TransferService {
     await this.run(vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
       progress?.report({ message: vscode.l10n.t('Analyzing files …') });
-      const remote = await ops.walk(sftp, profile.config.remotePath, (rel) => profile.isIgnored(rel));
+      const remote = await ops.walk(sftp, profile.config.remotePath, (rel, isDir) =>
+        isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel),
+      );
       const local = await this.walkLocal(profile, profile.localRoot);
 
       const toDownload: string[] = [];
@@ -555,7 +569,9 @@ export class TransferService {
       progress?.report({ message: vscode.l10n.t('Analyzing files …') });
       const local = await this.walkLocal(profile, profile.localRoot);
       await this.ensureDir(sftp, profile, profile.config.remotePath);
-      const remote = await ops.walk(sftp, profile.config.remotePath, (rel) => profile.isIgnored(rel));
+      const remote = await ops.walk(sftp, profile.config.remotePath, (rel, isDir) =>
+        isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel),
+      );
 
       const toUpload: string[] = [];
       const toDownload: string[] = [];
