@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Sync-Analyse deutlich beschleunigt: Remote-Verzeichnisse werden parallel eingelesen (bis zu 16 gleichzeitige Listings, bzw. `concurrency`, falls höher eingestellt), Symlink-Ziele parallel aufgelöst und lokaler und Remote-Scan laufen gleichzeitig statt nacheinander. Die Analyse ist jetzt abbrechbar und zeigt den Fortschritt an (Anzahl durchsuchter Ordner).
+
 ## 0.3.0
 
 - `ignore`: gitignore-ähnliche Muster mit Negation. Unterstützt `**`-Globs (z. B. `**/*.log`), `!muster` zum Wiederaufnehmen zuvor ignorierter Pfade (letzte passende Regel gewinnt), führendes `/` verankert am Projektstamm, Muster ohne `/` gelten in jeder Verzeichnistiefe. Trifft ein Muster ein Verzeichnis, ist dessen gesamter Inhalt ignoriert; für Wiederaufnahme einzelner Dateien den Inhalt mit `ordner/**` ignorieren. Doku im README und JSON-Schema aktualisiert.

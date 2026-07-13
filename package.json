@@ -2,7 +2,7 @@
   "name": "sftp-sync",
   "displayName": "SFTP Sync",
   "description": "%extension.description%",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "publisher": "NichSchlagen",
   "license": "MIT",
   "l10n": "./l10n",
@@ -28,84 +28,310 @@
   ],
   "contributes": {
     "commands": [
-      { "command": "sftp.createConfig", "category": "SFTP", "title": "%command.sftp.createConfig%" },
-      { "command": "sftp.testConnection", "category": "SFTP", "title": "%command.sftp.testConnection%" },
-      { "command": "sftp.switchProfile", "category": "SFTP", "title": "%command.sftp.switchProfile%" },
-      { "command": "sftp.uploadFile", "category": "SFTP", "title": "%command.sftp.uploadFile%" },
-      { "command": "sftp.uploadFolder", "category": "SFTP", "title": "%command.sftp.uploadFolder%" },
-      { "command": "sftp.downloadFile", "category": "SFTP", "title": "%command.sftp.downloadFile%" },
-      { "command": "sftp.downloadFolder", "category": "SFTP", "title": "%command.sftp.downloadFolder%" },
-      { "command": "sftp.syncLocalToRemote", "category": "SFTP", "title": "%command.sftp.syncLocalToRemote%" },
-      { "command": "sftp.syncRemoteToLocal", "category": "SFTP", "title": "%command.sftp.syncRemoteToLocal%" },
-      { "command": "sftp.syncBoth", "category": "SFTP", "title": "%command.sftp.syncBoth%" },
-      { "command": "sftp.diff", "category": "SFTP", "title": "%command.sftp.diff%" },
-      { "command": "sftp.deleteRemote", "category": "SFTP", "title": "%command.sftp.deleteRemote%" },
-      { "command": "sftp.toggleUploadOnSave", "category": "SFTP", "title": "%command.sftp.toggleUploadOnSave%" },
-      { "command": "sftp.showLog", "category": "SFTP", "title": "%command.sftp.showLog%" },
-      { "command": "sftp.cancelTransfers", "category": "SFTP", "title": "%command.sftp.cancelTransfers%" },
-      { "command": "sftp.disconnect", "category": "SFTP", "title": "%command.sftp.disconnect%" },
-      { "command": "sftp.clearPasswords", "category": "SFTP", "title": "%command.sftp.clearPasswords%" },
-      { "command": "sftp.showMenu", "category": "SFTP", "title": "%command.sftp.showMenu%" },
-      { "command": "sftpExplorer.refresh", "category": "SFTP", "title": "%command.sftpExplorer.refresh%", "icon": "$(refresh)" },
-      { "command": "sftpExplorer.download", "category": "SFTP", "title": "%command.sftpExplorer.download%" },
-      { "command": "sftpExplorer.uploadHere", "category": "SFTP", "title": "%command.sftpExplorer.uploadHere%" },
-      { "command": "sftpExplorer.delete", "category": "SFTP", "title": "%command.sftpExplorer.delete%" },
-      { "command": "sftpExplorer.rename", "category": "SFTP", "title": "%command.sftpExplorer.rename%" },
-      { "command": "sftpExplorer.newFile", "category": "SFTP", "title": "%command.sftpExplorer.newFile%" },
-      { "command": "sftpExplorer.newFolder", "category": "SFTP", "title": "%command.sftpExplorer.newFolder%" },
-      { "command": "sftpExplorer.chmod", "category": "SFTP", "title": "%command.sftpExplorer.chmod%" },
-      { "command": "sftpExplorer.copyPath", "category": "SFTP", "title": "%command.sftpExplorer.copyPath%" }
+      {
+        "command": "sftp.createConfig",
+        "category": "SFTP",
+        "title": "%command.sftp.createConfig%"
+      },
+      {
+        "command": "sftp.testConnection",
+        "category": "SFTP",
+        "title": "%command.sftp.testConnection%"
+      },
+      {
+        "command": "sftp.switchProfile",
+        "category": "SFTP",
+        "title": "%command.sftp.switchProfile%"
+      },
+      {
+        "command": "sftp.uploadFile",
+        "category": "SFTP",
+        "title": "%command.sftp.uploadFile%"
+      },
+      {
+        "command": "sftp.uploadFolder",
+        "category": "SFTP",
+        "title": "%command.sftp.uploadFolder%"
+      },
+      {
+        "command": "sftp.downloadFile",
+        "category": "SFTP",
+        "title": "%command.sftp.downloadFile%"
+      },
+      {
+        "command": "sftp.downloadFolder",
+        "category": "SFTP",
+        "title": "%command.sftp.downloadFolder%"
+      },
+      {
+        "command": "sftp.syncLocalToRemote",
+        "category": "SFTP",
+        "title": "%command.sftp.syncLocalToRemote%"
+      },
+      {
+        "command": "sftp.syncRemoteToLocal",
+        "category": "SFTP",
+        "title": "%command.sftp.syncRemoteToLocal%"
+      },
+      {
+        "command": "sftp.syncBoth",
+        "category": "SFTP",
+        "title": "%command.sftp.syncBoth%"
+      },
+      {
+        "command": "sftp.diff",
+        "category": "SFTP",
+        "title": "%command.sftp.diff%"
+      },
+      {
+        "command": "sftp.deleteRemote",
+        "category": "SFTP",
+        "title": "%command.sftp.deleteRemote%"
+      },
+      {
+        "command": "sftp.toggleUploadOnSave",
+        "category": "SFTP",
+        "title": "%command.sftp.toggleUploadOnSave%"
+      },
+      {
+        "command": "sftp.showLog",
+        "category": "SFTP",
+        "title": "%command.sftp.showLog%"
+      },
+      {
+        "command": "sftp.cancelTransfers",
+        "category": "SFTP",
+        "title": "%command.sftp.cancelTransfers%"
+      },
+      {
+        "command": "sftp.disconnect",
+        "category": "SFTP",
+        "title": "%command.sftp.disconnect%"
+      },
+      {
+        "command": "sftp.clearPasswords",
+        "category": "SFTP",
+        "title": "%command.sftp.clearPasswords%"
+      },
+      {
+        "command": "sftp.showMenu",
+        "category": "SFTP",
+        "title": "%command.sftp.showMenu%"
+      },
+      {
+        "command": "sftpExplorer.refresh",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.refresh%",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "sftpExplorer.download",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.download%"
+      },
+      {
+        "command": "sftpExplorer.uploadHere",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.uploadHere%"
+      },
+      {
+        "command": "sftpExplorer.delete",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.delete%"
+      },
+      {
+        "command": "sftpExplorer.rename",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.rename%"
+      },
+      {
+        "command": "sftpExplorer.newFile",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.newFile%"
+      },
+      {
+        "command": "sftpExplorer.newFolder",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.newFolder%"
+      },
+      {
+        "command": "sftpExplorer.chmod",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.chmod%"
+      },
+      {
+        "command": "sftpExplorer.copyPath",
+        "category": "SFTP",
+        "title": "%command.sftpExplorer.copyPath%"
+      }
     ],
     "menus": {
       "commandPalette": [
-        { "command": "sftp.uploadFolder", "when": "false" },
-        { "command": "sftp.downloadFolder", "when": "false" },
-        { "command": "sftpExplorer.refresh", "when": "false" },
-        { "command": "sftpExplorer.download", "when": "false" },
-        { "command": "sftpExplorer.uploadHere", "when": "false" },
-        { "command": "sftpExplorer.delete", "when": "false" },
-        { "command": "sftpExplorer.rename", "when": "false" },
-        { "command": "sftpExplorer.newFile", "when": "false" },
-        { "command": "sftpExplorer.newFolder", "when": "false" },
-        { "command": "sftpExplorer.chmod", "when": "false" },
-        { "command": "sftpExplorer.copyPath", "when": "false" }
+        {
+          "command": "sftp.uploadFolder",
+          "when": "false"
+        },
+        {
+          "command": "sftp.downloadFolder",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.refresh",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.download",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.uploadHere",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.delete",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.rename",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.newFile",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.newFolder",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.chmod",
+          "when": "false"
+        },
+        {
+          "command": "sftpExplorer.copyPath",
+          "when": "false"
+        }
       ],
       "explorer/context": [
-        { "command": "sftp.uploadFile", "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder", "group": "sftp@1" },
-        { "command": "sftp.uploadFolder", "when": "sftp.hasConfig && resourceScheme == file && explorerResourceIsFolder", "group": "sftp@1" },
-        { "command": "sftp.downloadFile", "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder", "group": "sftp@2" },
-        { "command": "sftp.downloadFolder", "when": "sftp.hasConfig && resourceScheme == file && explorerResourceIsFolder", "group": "sftp@2" },
-        { "command": "sftp.diff", "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder", "group": "sftp@3" },
-        { "command": "sftp.deleteRemote", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@4" }
+        {
+          "command": "sftp.uploadFile",
+          "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder",
+          "group": "sftp@1"
+        },
+        {
+          "command": "sftp.uploadFolder",
+          "when": "sftp.hasConfig && resourceScheme == file && explorerResourceIsFolder",
+          "group": "sftp@1"
+        },
+        {
+          "command": "sftp.downloadFile",
+          "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder",
+          "group": "sftp@2"
+        },
+        {
+          "command": "sftp.downloadFolder",
+          "when": "sftp.hasConfig && resourceScheme == file && explorerResourceIsFolder",
+          "group": "sftp@2"
+        },
+        {
+          "command": "sftp.diff",
+          "when": "sftp.hasConfig && resourceScheme == file && !explorerResourceIsFolder",
+          "group": "sftp@3"
+        },
+        {
+          "command": "sftp.deleteRemote",
+          "when": "sftp.hasConfig && resourceScheme == file",
+          "group": "sftp@4"
+        }
       ],
       "editor/context": [
-        { "command": "sftp.uploadFile", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@1" },
-        { "command": "sftp.downloadFile", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@2" },
-        { "command": "sftp.diff", "when": "sftp.hasConfig && resourceScheme == file", "group": "sftp@3" }
+        {
+          "command": "sftp.uploadFile",
+          "when": "sftp.hasConfig && resourceScheme == file",
+          "group": "sftp@1"
+        },
+        {
+          "command": "sftp.downloadFile",
+          "when": "sftp.hasConfig && resourceScheme == file",
+          "group": "sftp@2"
+        },
+        {
+          "command": "sftp.diff",
+          "when": "sftp.hasConfig && resourceScheme == file",
+          "group": "sftp@3"
+        }
       ],
       "view/title": [
-        { "command": "sftpExplorer.refresh", "when": "view == sftpExplorer", "group": "navigation" }
+        {
+          "command": "sftpExplorer.refresh",
+          "when": "view == sftpExplorer",
+          "group": "navigation"
+        }
       ],
       "view/item/context": [
-        { "command": "sftpExplorer.uploadHere", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/", "group": "sftp_1@1" },
-        { "command": "sftpExplorer.newFile", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/", "group": "sftp_1@2" },
-        { "command": "sftpExplorer.newFolder", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/", "group": "sftp_1@3" },
-        { "command": "sftpExplorer.download", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir|sftpFile/", "group": "sftp_2@1" },
-        { "command": "sftp.diff", "when": "view == sftpExplorer && viewItem == sftpFile", "group": "sftp_2@2" },
-        { "command": "sftpExplorer.copyPath", "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir|sftpFile/", "group": "sftp_3@1" },
-        { "command": "sftpExplorer.chmod", "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/", "group": "sftp_3@2" },
-        { "command": "sftpExplorer.rename", "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/", "group": "sftp_4@1" },
-        { "command": "sftpExplorer.delete", "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/", "group": "sftp_4@2" }
+        {
+          "command": "sftpExplorer.uploadHere",
+          "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/",
+          "group": "sftp_1@1"
+        },
+        {
+          "command": "sftpExplorer.newFile",
+          "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/",
+          "group": "sftp_1@2"
+        },
+        {
+          "command": "sftpExplorer.newFolder",
+          "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/",
+          "group": "sftp_1@3"
+        },
+        {
+          "command": "sftpExplorer.download",
+          "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir|sftpFile/",
+          "group": "sftp_2@1"
+        },
+        {
+          "command": "sftp.diff",
+          "when": "view == sftpExplorer && viewItem == sftpFile",
+          "group": "sftp_2@2"
+        },
+        {
+          "command": "sftpExplorer.copyPath",
+          "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir|sftpFile/",
+          "group": "sftp_3@1"
+        },
+        {
+          "command": "sftpExplorer.chmod",
+          "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/",
+          "group": "sftp_3@2"
+        },
+        {
+          "command": "sftpExplorer.rename",
+          "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/",
+          "group": "sftp_4@1"
+        },
+        {
+          "command": "sftpExplorer.delete",
+          "when": "view == sftpExplorer && viewItem =~ /sftpDir|sftpFile/",
+          "group": "sftp_4@2"
+        }
       ]
     },
     "viewsContainers": {
       "activitybar": [
-        { "id": "sftp-container", "title": "SFTP", "icon": "resources/sftp.svg" }
+        {
+          "id": "sftp-container",
+          "title": "SFTP",
+          "icon": "resources/sftp.svg"
+        }
       ]
     },
     "views": {
       "sftp-container": [
-        { "id": "sftpExplorer", "name": "%view.sftpExplorer.name%", "icon": "resources/sftp.svg" }
+        {
+          "id": "sftpExplorer",
+          "name": "%view.sftpExplorer.name%",
+          "icon": "resources/sftp.svg"
+        }
       ]
     },
     "viewsWelcome": [
@@ -120,14 +346,22 @@
       "properties": {
         "sftp.logLevel": {
           "type": "string",
-          "enum": ["debug", "info", "warn", "error"],
+          "enum": [
+            "debug",
+            "info",
+            "warn",
+            "error"
+          ],
           "default": "info",
           "description": "%config.sftp.logLevel.description%"
         }
       }
     },
     "jsonValidation": [
-      { "fileMatch": "**/.vscode/sftp.json", "url": "./schemas/sftp.schema.json" }
+      {
+        "fileMatch": "**/.vscode/sftp.json",
+        "url": "./schemas/sftp.schema.json"
+      }
     ]
   },
   "scripts": {
