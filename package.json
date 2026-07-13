@@ -2,7 +2,7 @@
   "name": "sftp-sync",
   "displayName": "SFTP Sync",
   "description": "%extension.description%",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "NichSchlagen",
   "license": "MIT",
   "l10n": "./l10n",

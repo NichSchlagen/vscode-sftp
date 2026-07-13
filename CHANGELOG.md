@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- `ignore`: gitignore-ähnliche Muster mit Negation. Unterstützt `**`-Globs (z. B. `**/*.log`), `!muster` zum Wiederaufnehmen zuvor ignorierter Pfade (letzte passende Regel gewinnt), führendes `/` verankert am Projektstamm, Muster ohne `/` gelten in jeder Verzeichnistiefe. Trifft ein Muster ein Verzeichnis, ist dessen gesamter Inhalt ignoriert; für Wiederaufnahme einzelner Dateien den Inhalt mit `ordner/**` ignorieren. Doku im README und JSON-Schema aktualisiert.
+
 ## 0.2.0
 
 - i18n: Deutsch und Englisch. Befehle, Menüs, Ansichten und Konfigurationsbeschreibung über `package.nls.json`/`package.nls.de.json`, alle Meldungen und Log-Ausgaben zur Laufzeit über `vscode.l10n` – folgt automatisch der VS-Code-Anzeigesprache.
