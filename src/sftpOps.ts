@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import type { SFTPWrapper } from 'ssh2';
 import type { Stats, FileEntry, InputAttributes } from 'ssh2';
+import { createLimiter } from './limiter';
 
 const S_IFMT = 0o170000;
 const S_IFDIR = 0o040000;
@@ -196,27 +197,35 @@ export async function rmrf(sftp: SFTPWrapper, remotePath: string): Promise<void>
 /** Verzeichnisinhalt mit aufgelösten Symlink-Typen. */
 export async function listDir(sftp: SFTPWrapper, dir: string): Promise<RemoteEntry[]> {
   const entries = await readdir(sftp, dir);
-  const result: RemoteEntry[] = [];
-  for (const entry of entries) {
-    const fullPath = path.posix.join(dir, entry.filename);
-    const mode = entry.attrs.mode ?? 0;
-    let isDir = isDirMode(mode);
-    const isSymlink = isLinkMode(mode);
-    let size = entry.attrs.size ?? 0;
-    let mtime = entry.attrs.mtime ?? 0;
-    if (isSymlink) {
-      try {
-        const target = await stat(sftp, fullPath);
-        isDir = target.isDirectory();
-        size = target.size;
-        mtime = target.mtime;
-      } catch {
-        // kaputter Symlink: als Datei anzeigen
+  return Promise.all(
+    entries.map(async (entry): Promise<RemoteEntry> => {
+      const fullPath = path.posix.join(dir, entry.filename);
+      const mode = entry.attrs.mode ?? 0;
+      let isDir = isDirMode(mode);
+      const isSymlink = isLinkMode(mode);
+      let size = entry.attrs.size ?? 0;
+      let mtime = entry.attrs.mtime ?? 0;
+      if (isSymlink) {
+        try {
+          const target = await stat(sftp, fullPath);
+          isDir = target.isDirectory();
+          size = target.size;
+          mtime = target.mtime;
+        } catch {
+          // kaputter Symlink: als Datei anzeigen
+        }
       }
-    }
-    result.push({ name: entry.filename, path: fullPath, isDir, isSymlink, size, mtime, mode: mode & 0o7777 });
-  }
-  return result;
+      return { name: entry.filename, path: fullPath, isDir, isSymlink, size, mtime, mode: mode & 0o7777 };
+    }),
+  );
+}
+
+export interface WalkOptions {
+  /** Maximal gleichzeitig laufende Verzeichnis-Listings (Standard 16). */
+  concurrency?: number;
+  token?: vscode.CancellationToken;
+  /** Wird nach jedem gelisteten Verzeichnis mit der Gesamtzahl aufgerufen. */
+  onDir?: (scanned: number) => void;
 }
 
 /** Rekursive Dateiliste unterhalb von base (relative Posix-Pfade). */
@@ -224,26 +233,38 @@ export async function walk(
   sftp: SFTPWrapper,
   base: string,
   isIgnored: (rel: string, isDir: boolean) => boolean,
+  options?: WalkOptions,
 ): Promise<RemoteWalk> {
   const files = new Map<string, { size: number; mtime: number }>();
   const dirs = new Set<string>();
+  const limit = createLimiter(options?.concurrency ?? 16);
+  let scanned = 0;
 
   const visit = async (dir: string, prefix: string, depth: number): Promise<void> => {
     if (depth > MAX_WALK_DEPTH) {
       return; // Schutz vor Symlink-Zyklen
     }
-    for (const entry of await listDir(sftp, dir)) {
+    if (options?.token?.isCancellationRequested) {
+      throw new vscode.CancellationError();
+    }
+    // Nur das Listing selbst belegt einen Slot; auf die Kinder wird außerhalb
+    // gewartet, sonst blockieren wartende Eltern alle Slots (Deadlock).
+    const entries = await limit(() => listDir(sftp, dir));
+    options?.onDir?.(++scanned);
+    const children: Array<Promise<void>> = [];
+    for (const entry of entries) {
       const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (isIgnored(rel, entry.isDir)) {
         continue;
       }
       if (entry.isDir) {
         dirs.add(rel);
-        await visit(entry.path, rel, depth + 1);
+        children.push(visit(entry.path, rel, depth + 1));
       } else {
         files.set(rel, { size: entry.size, mtime: entry.mtime });
       }
     }
+    await Promise.all(children);
   };
 
   await visit(base, '', 0);

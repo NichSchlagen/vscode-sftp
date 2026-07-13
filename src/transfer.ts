@@ -208,6 +208,20 @@ export class TransferService {
     return stats.mtime > baseline + 1 ? stats.mtime : undefined;
   }
 
+  /** Optionen für den Remote-Scan: parallel, abbrechbar, mit Fortschrittsanzeige. */
+  private walkOptions(
+    profile: Profile,
+    progress: vscode.Progress<{ message?: string; increment?: number }> | undefined,
+    token: vscode.CancellationToken,
+  ): ops.WalkOptions {
+    return {
+      concurrency: Math.max(profile.config.concurrency, 16),
+      token,
+      onDir: (scanned) =>
+        progress?.report({ message: vscode.l10n.t('Analyzing files … {0} folders scanned', scanned) }),
+    };
+  }
+
   private async walkLocal(profile: Profile, startAbs: string): Promise<LocalWalk> {
     const files = new Map<string, { size: number; mtimeMs: number }>();
     const dirs = new Set<string>();
@@ -370,10 +384,15 @@ export class TransferService {
       async (progress, token) => {
         const sftp = await this.pool.sftp(profile);
         const remoteBase = this.remoteAbs(profile, baseRel);
-        const walked = await ops.walk(sftp, remoteBase, (rel, isDir) => {
-          const full = baseRel ? `${baseRel}/${rel}` : rel;
-          return isDir ? profile.shouldPruneDir(full) : profile.isIgnored(full);
-        });
+        const walked = await ops.walk(
+          sftp,
+          remoteBase,
+          (rel, isDir) => {
+            const full = baseRel ? `${baseRel}/${rel}` : rel;
+            return isDir ? profile.shouldPruneDir(full) : profile.isIgnored(full);
+          },
+          this.walkOptions(profile, progress, token),
+        );
         await fs.promises.mkdir(this.localAbs(profile, baseRel), { recursive: true });
         for (const dir of [...walked.dirs].sort()) {
           const rel = baseRel ? `${baseRel}/${dir}` : dir;
@@ -456,11 +475,17 @@ export class TransferService {
     await this.run(vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
       progress?.report({ message: vscode.l10n.t('Analyzing files …') });
-      const local = await this.walkLocal(profile, profile.localRoot);
-      await this.ensureDir(sftp, profile, profile.config.remotePath);
-      const remote = await ops.walk(sftp, profile.config.remotePath, (rel, isDir) =>
-        isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel),
-      );
+      const [local, remote] = await Promise.all([
+        this.walkLocal(profile, profile.localRoot),
+        this.ensureDir(sftp, profile, profile.config.remotePath).then(() =>
+          ops.walk(
+            sftp,
+            profile.config.remotePath,
+            (rel, isDir) => (isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel)),
+            this.walkOptions(profile, progress, token),
+          ),
+        ),
+      ]);
 
       const toUpload: string[] = [];
       for (const [rel, info] of local.files) {
@@ -513,10 +538,15 @@ export class TransferService {
     await this.run(vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
       progress?.report({ message: vscode.l10n.t('Analyzing files …') });
-      const remote = await ops.walk(sftp, profile.config.remotePath, (rel, isDir) =>
-        isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel),
-      );
-      const local = await this.walkLocal(profile, profile.localRoot);
+      const [remote, local] = await Promise.all([
+        ops.walk(
+          sftp,
+          profile.config.remotePath,
+          (rel, isDir) => (isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel)),
+          this.walkOptions(profile, progress, token),
+        ),
+        this.walkLocal(profile, profile.localRoot),
+      ]);
 
       const toDownload: string[] = [];
       for (const [rel, info] of remote.files) {
@@ -567,11 +597,17 @@ export class TransferService {
     await this.run(vscode.l10n.t('Sync: Both directions ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
       progress?.report({ message: vscode.l10n.t('Analyzing files …') });
-      const local = await this.walkLocal(profile, profile.localRoot);
-      await this.ensureDir(sftp, profile, profile.config.remotePath);
-      const remote = await ops.walk(sftp, profile.config.remotePath, (rel, isDir) =>
-        isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel),
-      );
+      const [local, remote] = await Promise.all([
+        this.walkLocal(profile, profile.localRoot),
+        this.ensureDir(sftp, profile, profile.config.remotePath).then(() =>
+          ops.walk(
+            sftp,
+            profile.config.remotePath,
+            (rel, isDir) => (isDir ? profile.shouldPruneDir(rel) : profile.isIgnored(rel)),
+            this.walkOptions(profile, progress, token),
+          ),
+        ),
+      ]);
 
       const toUpload: string[] = [];
       const toDownload: string[] = [];

@@ -169,6 +169,7 @@
   "Folder downloaded: {0} ({1} files) ← {2}": "Ordner heruntergeladen: {0} ({1} Dateien) ← {2}",
   "Sync: Local → Remote ({0})": "Sync Lokal → Remote ({0})",
   "Analyzing files …": "Analysiere Dateibestand …",
+  "Analyzing files … {0} folders scanned": "Analysiere Dateibestand … {0} Ordner durchsucht",
   "upload": "hochladen",
   "delete remote": "remote löschen",
   "Directory not deleted: {0}": "Verzeichnis nicht gelöscht: {0}",
