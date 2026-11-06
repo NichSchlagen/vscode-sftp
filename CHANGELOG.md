@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Sync in beide Richtungen mit Drei-Wege-Vergleich: Der Stand des letzten Abgleichs wird je Datei im Workspace gespeichert. Übertragen wird nur die tatsächlich geänderte Seite, Löschungen werden zur anderen Seite weitergegeben, beidseitige Änderungen erscheinen als (abgewählter) Konflikt. Löschungen und Konflikte werden immer zur Bestätigung angezeigt.
+- `conflictCheck` funktioniert jetzt auch nach einem Neustart von VS Code (Abgleichsstand bleibt erhalten statt nur im Speicher).
+- Neu: „SFTP: SSH-Terminal öffnen“ – Login-Shell im `remotePath` oder im gewählten Explorer-Ordner, über die bestehende Verbindung (inkl. Jump-Hosts).
+- Unit-Tests (`npm test`) für Ignore-Muster und Sync-Planung; Ignore-Logik in eigenes Modul ausgelagert.
 - Sync-Vorschau als interaktive Liste statt Markdown-Bericht + Modal: Dateien einzeln abwählen, per Button direkt vergleichen (Diff) oder öffnen, Live-Zähler der Auswahl. Löschungen werden weiterhin modal bestätigt; Ordner mit abgewählten Dateien bleiben erhalten.
 - Remote-Explorer: Inline-Aktionen (Sync, Verbindung testen, Hochladen, Diff, Download), Toolbar mit Sync/Konfiguration/Profil, Mehrfachauswahl für Download und Löschen, Größe und Hover mit Rechten/Änderungsdatum, Ladebalken, Badge mit laufenden Übertragungen. Neu: „Als Arbeitsbereichsordner öffnen“ und „Lokale Kopie im Explorer zeigen“. Tastenkürzel: Entf/⌘⌫ löschen, F2 umbenennen, Strg/⌘+R aktualisieren.
 - Explorer-Kontextmenü aufgeräumt: alle SFTP-Befehle in einem Untermenü „SFTP“. Tab-Kontextmenü mit Upload/Download/Diff, Diff-Button im Editor-Titel für Remote-Dateien; Diff funktioniert jetzt auch aus `sftp://`-Editoren.

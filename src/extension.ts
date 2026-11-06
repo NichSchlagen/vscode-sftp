@@ -6,6 +6,7 @@ import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { HookRunner } from './hooks';
 import { TransferService } from './transfer';
+import { SyncState } from './syncState';
 import { WatcherManager } from './watcher';
 import { StatusBar } from './statusBar';
 import { RemoteExplorer } from './explorer';
@@ -24,7 +25,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   pool = new ConnectionPool(creds);
   const ownership = new OwnershipService(pool);
   const hooks = new HookRunner(pool);
-  const transfer = new TransferService(pool, ownership, hooks);
+  const syncState = new SyncState(context.workspaceState);
+  const transfer = new TransferService(pool, ownership, hooks, syncState);
   const watchers = new WatcherManager(transfer);
   const statusBar = new StatusBar(context);
   const explorer = new RemoteExplorer(configs, pool, transfer);
@@ -37,6 +39,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     canSelectMany: true,
   });
   context.subscriptions.push(
+    { dispose: () => void syncState.flush() },
     watchers,
     vscode.workspace.registerFileSystemProvider('sftp', fsProvider, { isCaseSensitive: true }),
     explorer.view,

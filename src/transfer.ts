@@ -10,14 +10,17 @@ import { HookRunner } from './hooks';
 import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
+import { SyncState, conflictWinner, localIsNewer, planBoth, remoteIsNewer, sec } from './syncState';
 
 interface PlanSection {
   icon: string;
   label: string;
   items: string[];
-  /** Wo die Datei liegt, wenn sie nur auf einer Seite existiert. */
-  side: 'local' | 'remote';
+  /** false: Einträge sind zunächst abgewählt (z. B. Konflikte). */
+  preselect?: boolean;
 }
+
+type Where = 'both' | 'local' | 'remote';
 
 interface LocalWalk {
   files: Map<string, { size: number; mtimeMs: number }>;
@@ -30,17 +33,22 @@ export class TransferService {
   readonly onDidChangeActivity = this._onDidChangeActivity.event;
   private readonly cancelSources = new Set<vscode.CancellationTokenSource>();
   private readonly pendingUploads = new Map<string, NodeJS.Timeout>();
-  // Zuletzt bekannte Remote-mtime (Sekunden) je Datei, für die Konflikterkennung.
-  private readonly knownRemoteMtime = new Map<string, number>();
 
   constructor(
     private readonly pool: ConnectionPool,
     private readonly ownership: OwnershipService,
     private readonly hooks: HookRunner,
+    private readonly syncState: SyncState,
   ) {}
 
-  private mtimeKey(profile: Profile, rel: string): string {
-    return `${profile.id}|${rel}`;
+  /** Schlüssel für den Sync-Stand: ändert sich Ziel oder Quelle, beginnt der Stand neu. */
+  private scope(profile: Profile): string {
+    const cfg = profile.config;
+    return `${cfg.username}@${cfg.host}:${cfg.port}${cfg.remotePath}|${profile.localRoot}`;
+  }
+
+  private static where(rel: string, local: Map<string, unknown>, remote: Map<string, unknown>): Where {
+    return !local.has(rel) ? 'remote' : remote.has(rel) ? 'both' : 'local';
   }
 
   /**
@@ -52,7 +60,7 @@ export class TransferService {
     profile: Profile,
     title: string,
     sections: PlanSection[],
-    onBoth: (rel: string) => boolean,
+    where: (rel: string) => Where,
   ): Promise<string[][] | undefined> {
     const total = sections.reduce((n, s) => n + s.items.length, 0);
     if (total === 0) {
@@ -69,7 +77,7 @@ export class TransferService {
       }
       items.push({ label: `${section.label} (${section.items.length})`, kind: vscode.QuickPickItemKind.Separator });
       for (const rel of section.items) {
-        const both = onBoth(rel);
+        const both = where(rel) === 'both';
         items.push({
           label: `$(${section.icon}) ${path.posix.basename(rel)}`,
           description: path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel),
@@ -88,7 +96,7 @@ export class TransferService {
     qp.matchOnDescription = true;
     qp.ignoreFocusOut = true;
     qp.items = items;
-    qp.selectedItems = selectable;
+    qp.selectedItems = selectable.filter((item) => sections[item.section!].preselect !== false);
     const updateTitle = (): void => {
       qp.title = vscode.l10n.t('{0} – {1} of {2} selected', title, qp.selectedItems.length, selectable.length);
     };
@@ -98,11 +106,11 @@ export class TransferService {
       qp.onDidChangeSelection(updateTitle);
       qp.onDidTriggerItemButton(({ item }) => {
         const rel = item.rel!;
-        const section = sections[item.section!];
         const remoteUri = profile.remoteUri(this.remoteAbs(profile, rel));
         const localUri = vscode.Uri.file(this.localAbs(profile, rel));
         const options = { preview: true, preserveFocus: true };
-        if (onBoth(rel)) {
+        const side = where(rel);
+        if (side === 'both') {
           void vscode.commands.executeCommand(
             'vscode.diff',
             remoteUri,
@@ -111,7 +119,7 @@ export class TransferService {
             options,
           );
         } else {
-          void vscode.commands.executeCommand('vscode.open', section.side === 'remote' ? remoteUri : localUri, options);
+          void vscode.commands.executeCommand('vscode.open', side === 'remote' ? remoteUri : localUri, options);
         }
       });
       qp.onDidAccept(() => {
@@ -227,13 +235,18 @@ export class TransferService {
     const remotePath = this.remoteAbs(profile, rel);
     const dir = path.posix.dirname(remotePath);
     await this.ensureDir(sftp, profile, dir);
-    const mtime = Math.floor((await fs.promises.stat(localPath)).mtimeMs / 1000);
+    const localStats = await fs.promises.stat(localPath);
+    const mtime = sec(localStats.mtimeMs);
+    const remember = async (timesSet: boolean): Promise<void> => {
+      const r = timesSet ? mtime : (await ops.stat(sftp, remotePath)).mtime;
+      this.syncState.set(this.scope(profile), rel, { l: mtime, r, s: localStats.size });
+    };
 
     if (!profile.config.useTempFile) {
       await ops.fastPut(sftp, localPath, remotePath);
-      await ops.setTimes(sftp, remotePath, mtime);
+      const timesSet = await ops.setTimes(sftp, remotePath, mtime);
       await this.ownership.apply(sftp, profile, remotePath);
-      this.knownRemoteMtime.set(this.mtimeKey(profile, rel), mtime);
+      await remember(timesSet);
       return;
     }
 
@@ -243,10 +256,10 @@ export class TransferService {
     const tempPath = path.posix.join(dir, `.${path.posix.basename(remotePath)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
     try {
       await ops.fastPut(sftp, localPath, tempPath);
-      await ops.setTimes(sftp, tempPath, mtime);
+      const timesSet = await ops.setTimes(sftp, tempPath, mtime);
       await this.ownership.apply(sftp, profile, tempPath);
       await ops.replaceRename(sftp, tempPath, remotePath);
-      this.knownRemoteMtime.set(this.mtimeKey(profile, rel), mtime);
+      await remember(timesSet);
     } catch (err) {
       await ops.unlink(sftp, tempPath).catch(() => undefined);
       throw err;
@@ -261,7 +274,8 @@ export class TransferService {
     await ops.fastGet(sftp, remotePath, localPath);
     const stats = await ops.stat(sftp, remotePath);
     await fs.promises.utimes(localPath, stats.mtime, stats.mtime).catch(() => undefined);
-    this.knownRemoteMtime.set(this.mtimeKey(profile, rel), stats.mtime);
+    const localStats = await fs.promises.stat(localPath);
+    this.syncState.set(this.scope(profile), rel, { l: sec(localStats.mtimeMs), r: stats.mtime, s: stats.size });
   }
 
   /**
@@ -270,7 +284,7 @@ export class TransferService {
    * Ohne Basiswert (nie herunter-/hochgeladen) wird nicht gewarnt.
    */
   private async detectConflict(sftp: SFTPWrapper, profile: Profile, rel: string): Promise<number | undefined> {
-    const baseline = this.knownRemoteMtime.get(this.mtimeKey(profile, rel));
+    const baseline = this.syncState.get(this.scope(profile), rel)?.r;
     if (baseline === undefined) {
       return undefined;
     }
@@ -535,15 +549,6 @@ export class TransferService {
 
   // ---------- Synchronisation ----------
 
-  /** Lokal ist neuer, wenn mtime > Remote-mtime + 1 s (Toleranz für Sekunden-Auflösung). */
-  private static localIsNewer(localMtimeMs: number, remoteMtimeSec: number): boolean {
-    return Math.floor(localMtimeMs / 1000) > remoteMtimeSec + 1;
-  }
-
-  private static remoteIsNewer(localMtimeMs: number, remoteMtimeSec: number): boolean {
-    return remoteMtimeSec > Math.floor(localMtimeMs / 1000) + 1;
-  }
-
   async syncLocalToRemote(profile: Profile, mirror: boolean, preview: boolean): Promise<void> {
     await this.run(vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
@@ -563,7 +568,7 @@ export class TransferService {
       let toUpload: string[] = [];
       for (const [rel, info] of local.files) {
         const remoteInfo = remote.files.get(rel);
-        if (!remoteInfo || remoteInfo.size !== info.size || TransferService.localIsNewer(info.mtimeMs, remoteInfo.mtime)) {
+        if (!remoteInfo || remoteInfo.size !== info.size || localIsNewer(info.mtimeMs, remoteInfo.mtime)) {
           toUpload.push(rel);
         }
       }
@@ -578,10 +583,10 @@ export class TransferService {
           profile,
           vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName),
           [
-            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort(), side: 'local' },
-            { icon: 'trash', label: vscode.l10n.t('delete remote'), items: [...toDeleteFiles].sort(), side: 'remote' },
+            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort() },
+            { icon: 'trash', label: vscode.l10n.t('delete remote'), items: [...toDeleteFiles].sort() },
           ],
-          (rel) => local.files.has(rel) && remote.files.has(rel),
+          (rel) => TransferService.where(rel, local.files, remote.files),
         );
         if (!picked) {
           return;
@@ -600,6 +605,7 @@ export class TransferService {
         for (const rel of toDeleteFiles) {
           TransferService.checkCancelled(token);
           await ops.unlink(sftp, this.remoteAbs(profile, rel));
+          this.syncState.delete(this.scope(profile), rel);
         }
         for (const dir of obsoleteDirs) {
           await ops.rmdir(sftp, this.remoteAbs(profile, dir)).catch((err) =>
@@ -633,7 +639,7 @@ export class TransferService {
       let toDownload: string[] = [];
       for (const [rel, info] of remote.files) {
         const localInfo = local.files.get(rel);
-        if (!localInfo || localInfo.size !== info.size || TransferService.remoteIsNewer(localInfo.mtimeMs, info.mtime)) {
+        if (!localInfo || localInfo.size !== info.size || remoteIsNewer(localInfo.mtimeMs, info.mtime)) {
           toDownload.push(rel);
         }
       }
@@ -648,10 +654,10 @@ export class TransferService {
           profile,
           vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName),
           [
-            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort(), side: 'remote' },
-            { icon: 'trash', label: vscode.l10n.t('delete local'), items: [...toDeleteFiles].sort(), side: 'local' },
+            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort() },
+            { icon: 'trash', label: vscode.l10n.t('delete local'), items: [...toDeleteFiles].sort() },
           ],
-          (rel) => local.files.has(rel) && remote.files.has(rel),
+          (rel) => TransferService.where(rel, local.files, remote.files),
         );
         if (!picked) {
           return;
@@ -670,6 +676,7 @@ export class TransferService {
         for (const rel of toDeleteFiles) {
           TransferService.checkCancelled(token);
           await fs.promises.rm(this.localAbs(profile, rel), { force: true });
+          this.syncState.delete(this.scope(profile), rel);
         }
         for (const dir of obsoleteDirs) {
           await fs.promises.rm(this.localAbs(profile, dir), { recursive: true, force: true }).catch(() => undefined);
@@ -683,7 +690,12 @@ export class TransferService {
     });
   }
 
-  /** Beide Richtungen, neueste Version gewinnt; es wird nichts gelöscht. */
+  /**
+   * Beide Richtungen mit Drei-Wege-Vergleich gegen den Stand des letzten
+   * Abgleichs: Änderungen und Löschungen werden zur anderen Seite übertragen,
+   * beidseitige Änderungen als Konflikt gemeldet. Löschungen und Konflikte
+   * werden immer zur Bestätigung angezeigt.
+   */
   async syncBoth(profile: Profile, preview: boolean): Promise<void> {
     await this.run(vscode.l10n.t('Sync: Both directions ({0})', profile.displayName), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
@@ -700,41 +712,50 @@ export class TransferService {
         ),
       ]);
 
-      let toUpload: string[] = [];
-      let toDownload: string[] = [];
-      const allRels = new Set([...local.files.keys(), ...remote.files.keys()]);
-      for (const rel of allRels) {
-        const localInfo = local.files.get(rel);
-        const remoteInfo = remote.files.get(rel);
-        if (localInfo && !remoteInfo) {
-          toUpload.push(rel);
-        } else if (!localInfo && remoteInfo) {
-          toDownload.push(rel);
-        } else if (localInfo && remoteInfo) {
-          if (TransferService.localIsNewer(localInfo.mtimeMs, remoteInfo.mtime)) {
-            toUpload.push(rel);
-          } else if (TransferService.remoteIsNewer(localInfo.mtimeMs, remoteInfo.mtime)) {
-            toDownload.push(rel);
-          }
-        }
+      const scope = this.scope(profile);
+      const plan = planBoth(local.files, remote.files, this.syncState.entries(scope));
+      for (const rel of plan.inSync) {
+        const l = local.files.get(rel)!;
+        this.syncState.set(scope, rel, { l: sec(l.mtimeMs), r: remote.files.get(rel)!.mtime, s: l.size });
+      }
+      for (const rel of plan.gone) {
+        this.syncState.delete(scope, rel);
       }
 
-      if (preview) {
+      let { upload: toUpload, download: toDownload, conflicts, deleteRemote, deleteLocal } = plan;
+      if (preview || conflicts.length > 0 || deleteRemote.length > 0 || deleteLocal.length > 0) {
         const picked = await this.presentPlan(
           profile,
           vscode.l10n.t('Sync: Both directions ({0})', profile.displayName),
           [
-            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort(), side: 'local' },
-            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort(), side: 'remote' },
+            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort() },
+            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort() },
+            {
+              icon: 'warning',
+              label: vscode.l10n.t('conflict – check to keep the newer or remaining version'),
+              items: conflicts.sort(),
+              preselect: false,
+            },
+            { icon: 'trash', label: vscode.l10n.t('delete remote (deleted locally)'), items: deleteRemote.sort() },
+            { icon: 'trash', label: vscode.l10n.t('delete local (deleted on server)'), items: deleteLocal.sort() },
           ],
-          (rel) => local.files.has(rel) && remote.files.has(rel),
+          (rel) => TransferService.where(rel, local.files, remote.files),
         );
         if (!picked) {
           return;
         }
-        [toUpload, toDownload] = picked;
+        let chosenConflicts: string[];
+        [toUpload, toDownload, chosenConflicts, deleteRemote, deleteLocal] = picked;
+        for (const rel of chosenConflicts) {
+          (conflictWinner(rel, local.files, remote.files) === 'upload' ? toUpload : toDownload).push(rel);
+        }
+        const chosen = new Set(chosenConflicts);
+        for (const rel of conflicts.filter((r) => !chosen.has(r))) {
+          log.warn(vscode.l10n.t('Conflict skipped: {0}', rel));
+        }
       }
 
+      // shortcut: Ordner werden nur angelegt, nie gelöscht – nach Lösch-Weitergabe bleiben leere Ordner stehen.
       for (const dir of [...local.dirs].filter((d) => !remote.dirs.has(d)).sort()) {
         await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
       }
@@ -743,11 +764,22 @@ export class TransferService {
       }
       await this.uploadMany(sftp, profile, toUpload, progress, token);
       await this.downloadMany(sftp, profile, toDownload, progress, token);
+      for (const rel of deleteRemote) {
+        TransferService.checkCancelled(token);
+        await ops.unlink(sftp, this.remoteAbs(profile, rel));
+        this.syncState.delete(scope, rel);
+      }
+      for (const rel of deleteLocal) {
+        TransferService.checkCancelled(token);
+        await fs.promises.rm(this.localAbs(profile, rel), { force: true });
+        this.syncState.delete(scope, rel);
+      }
 
       const summary = vscode.l10n.t(
-        'Sync: Both directions: {0} uploaded, {1} downloaded',
+        'Sync: Both directions: {0} uploaded, {1} downloaded, {2} deleted',
         toUpload.length,
         toDownload.length,
+        deleteRemote.length + deleteLocal.length,
       );
       log.info(summary);
       vscode.window.setStatusBarMessage(`$(check) ${summary}`, 6000);
@@ -789,6 +821,7 @@ export class TransferService {
         return;
       }
       await ops.rmrf(sftp, remotePath);
+      this.syncState.deleteTree(this.scope(profile), rel);
       log.info(vscode.l10n.t('Remote deleted: {0} ({1})', remotePath, profile.displayName));
     });
   }

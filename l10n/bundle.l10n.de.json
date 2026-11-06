@@ -181,7 +181,7 @@
   "Sync: Remote → Local: {0} downloaded, {1} deleted": "Sync Remote → Lokal: {0} heruntergeladen, {1} gelöscht",
   "Sync: Remote → Local: {0} downloaded": "Sync Remote → Lokal: {0} heruntergeladen",
   "Sync: Both directions ({0})": "Sync beide Richtungen ({0})",
-  "Sync: Both directions: {0} uploaded, {1} downloaded": "Sync beide Richtungen: {0} hochgeladen, {1} heruntergeladen",
+  "Sync: Both directions: {0} uploaded, {1} downloaded, {2} deleted": "Sync beide Richtungen: {0} hochgeladen, {1} heruntergeladen, {2} gelöscht",
   "Deleting {0}": "Lösche {0}",
   "Remote does not exist: {0}": "Remote existiert nicht: {0}",
   "Remote deleted: {0} ({1})": "Remote gelöscht: {0} ({1})",
@@ -214,5 +214,12 @@
   "What do you want to do?": "Was möchtest du tun?",
   "{0} active transfer(s)": "{0} laufende Übertragung(en)",
   "{0} – {1} of {2} selected": "{0} – {1} von {2} ausgewählt",
-  "{0}: {1} file(s) will be deleted. Run?": "{0}: {1} Datei(en) werden gelöscht. Ausführen?"
+  "{0}: {1} file(s) will be deleted. Run?": "{0}: {1} Datei(en) werden gelöscht. Ausführen?",
+  "Open SSH terminal": "SSH-Terminal öffnen",
+  "Connecting to {0} …": "Verbinde mit {0} …",
+  "Connection failed: {0}": "Verbindung fehlgeschlagen: {0}",
+  "conflict – check to keep the newer or remaining version": "Konflikt – anhaken, um die neuere bzw. verbliebene Version zu behalten",
+  "delete remote (deleted locally)": "remote löschen (lokal gelöscht)",
+  "delete local (deleted on server)": "lokal löschen (auf dem Server gelöscht)",
+  "Conflict skipped: {0}": "Konflikt übersprungen: {0}"
 }

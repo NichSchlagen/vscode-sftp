@@ -7,8 +7,9 @@ Eine vollwertige SFTP-Erweiterung: Dateien hochladen, herunterladen und synchron
 - **Projektbezogene Konfiguration** über `.vscode/sftp.json` (mit JSON-Schema → IntelliSense und Validierung direkt beim Tippen)
 - **Upload bei Speichern** (`uploadOnSave`) – entprellt und still im Hintergrund
 - **Download beim Öffnen** (`downloadOnOpen`) – holt automatisch die neuere Remote-Version
-- **Sync in drei Richtungen**: Lokal → Remote, Remote → Lokal, beide Richtungen (neueste Datei gewinnt) – wahlweise als *Spiegeln* inkl. Löschen verwaister Dateien
+- **Sync in drei Richtungen**: Lokal → Remote, Remote → Lokal, beide Richtungen (mit Konflikterkennung und Weitergabe von Löschungen) – wahlweise als *Spiegeln* inkl. Löschen verwaister Dateien
 - **Remote-Explorer** in der Activity Bar: durchsuchen, öffnen, umbenennen, löschen, neue Dateien/Ordner, chmod, Pfad kopieren – inkl. **Drag & Drop** lokaler Dateien in den Baum
+- **SSH-Terminal** im Remote-Verzeichnis – über dieselbe Verbindung, auch via Jump-Host
 - **Remote-Dateien direkt bearbeiten**: Dateien aus dem Explorer öffnen und speichern (über ein `sftp://`-Dateisystem, ohne temporäre Dateien)
 - **Diff gegen Remote**: aktive Datei mit der Server-Version vergleichen
 - **Datei-Watcher**: überträgt auch außerhalb von VS Code erzeugte Änderungen (z. B. Build-Ausgaben) automatisch
@@ -133,6 +134,7 @@ Gemeinsame Einstellungen stehen auf der obersten Ebene, Profile überschreiben s
 | SFTP: Verbindung testen | Baut die Verbindung auf und prüft `remotePath` |
 | SFTP: Datei/Ordner hochladen bzw. herunterladen | Auch per Rechtsklick im Explorer/Editor |
 | SFTP: Sync Lokal → Remote / Remote → Lokal / Beide Richtungen | Wahlweise „Nur übertragen“ oder „Spiegeln“ |
+| SFTP: SSH-Terminal öffnen | Login-Shell im `remotePath` bzw. im gewählten Explorer-Ordner |
 | SFTP: Mit Remote vergleichen (Diff) | Öffnet die Diff-Ansicht Remote ↔ Lokal |
 | SFTP: Remote-Gegenstück löschen | Löscht die Server-Version einer lokalen Datei |
 | SFTP: Profil wechseln | Aktives Profil (bei `profiles`) umschalten |
@@ -147,6 +149,7 @@ Ein Klick auf **SFTP** in der Statusleiste öffnet das Schnellmenü mit den wich
 ```bash
 npm install
 npm run compile     # TypeScript → out/
+npm test            # Unit-Tests (Ignore-Muster, Sync-Planung)
 # In VS Code: F5 startet einen Extension-Development-Host
 npm run package     # baut eine .vsix (installierbar über „Aus VSIX installieren…“)
 ```
@@ -270,10 +273,12 @@ Ausführung über die SSH-Verbindung des Profils. Platzhalter: `${remotePath}`, 
 ### Sync-Vorschau & Konflikt-Schutz
 
 - **Vorschau (Dry-Run):** Beim Sync „Vorschau, dann übertragen“ wählen (oder `confirmSync: true`). Ein Bericht listet alle geplanten Uploads/Downloads/**Löschungen** auf, bevor etwas passiert; **Spiegeln** zeigt die Vorschau immer.
-- **Konflikt-Schutz (`conflictCheck: true`):** Wurde eine Datei auf dem Server seit dem letzten Abgleich verändert, fragt die Erweiterung vor dem Überschreiben nach (Überschreiben / Erst herunterladen / Abbrechen) – schützt die Änderungen anderer.
+- **Konflikt-Schutz (`conflictCheck: true`):** Wurde eine Datei auf dem Server seit dem letzten Abgleich verändert, fragt die Erweiterung vor dem Überschreiben nach (Überschreiben / Erst herunterladen / Abbrechen) – schützt die Änderungen anderer. Der Abgleichsstand wird im Workspace gespeichert und gilt auch nach einem Neustart von VS Code.
+- **Sync in beide Richtungen:** Die Erweiterung merkt sich je Datei den Stand des letzten Abgleichs. Dadurch wird nur die Seite übertragen, die sich tatsächlich geändert hat, und eine auf einer Seite gelöschte Datei wird auch auf der anderen gelöscht. Wurde eine Datei auf **beiden** Seiten geändert (oder auf einer geändert und auf der anderen gelöscht), erscheint sie als **Konflikt** – zunächst abgewählt; per Diff-Button prüfen, anhaken übernimmt die neuere bzw. verbliebene Version. Löschungen und Konflikte werden immer zur Bestätigung angezeigt. Für Dateien ohne bekannten Stand (z. B. vor dem ersten Sync) gilt weiterhin: neueste gewinnt, nichts wird gelöscht.
 
 ## Hinweise
 
 - Zeitstempel werden nach Übertragungen angeglichen (mtime), damit Sync-Vergleiche zuverlässig funktionieren; eine Toleranz von 1 s gleicht die Sekunden-Auflösung von SFTP aus.
 - Symlinks werden beim Übertragen aufgelöst; zyklische Verweise werden durch eine Tiefenbegrenzung abgefangen.
+- Das SSH-Terminal läuft als Login-Benutzer, auch wenn `sudo` aktiv ist.
 - FTP (unverschlüsselt) wird bewusst nicht unterstützt – nur SFTP über SSH.

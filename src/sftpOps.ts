@@ -96,12 +96,13 @@ export function setstat(sftp: SFTPWrapper, remotePath: string, attrs: InputAttri
   return new Promise((resolve, reject) => sftp.setstat(remotePath, attrs, (err) => (err ? reject(err) : resolve())));
 }
 
-/** Setzt atime/mtime; Fehler werden ignoriert (nicht jeder Server erlaubt das). */
-export async function setTimes(sftp: SFTPWrapper, remotePath: string, mtimeSeconds: number): Promise<void> {
+/** Setzt atime/mtime; liefert false statt Fehler (nicht jeder Server erlaubt das). */
+export async function setTimes(sftp: SFTPWrapper, remotePath: string, mtimeSeconds: number): Promise<boolean> {
   try {
     await setstat(sftp, remotePath, { atime: mtimeSeconds, mtime: mtimeSeconds });
+    return true;
   } catch {
-    // best effort
+    return false; // best effort
   }
 }
 

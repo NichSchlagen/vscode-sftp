@@ -106,6 +106,12 @@
         "icon": "$(save)"
       },
       {
+        "command": "sftp.openTerminal",
+        "category": "SFTP",
+        "title": "%command.sftp.openTerminal%",
+        "icon": "$(terminal)"
+      },
+      {
         "command": "sftp.showLog",
         "category": "SFTP",
         "title": "%command.sftp.showLog%",
@@ -319,6 +325,11 @@
           "group": "2_conn@3"
         },
         {
+          "command": "sftp.openTerminal",
+          "when": "view == sftpExplorer && sftp.hasConfig",
+          "group": "2_conn@4"
+        },
+        {
           "command": "sftp.showLog",
           "when": "view == sftpExplorer",
           "group": "3_log@1"
@@ -424,6 +435,11 @@
           "command": "sftpExplorer.openInWorkspace",
           "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/",
           "group": "sftp_5@1"
+        },
+        {
+          "command": "sftp.openTerminal",
+          "when": "view == sftpExplorer && viewItem =~ /sftpRoot|sftpDir/",
+          "group": "sftp_5@0"
         },
         {
           "command": "sftpExplorer.revealLocal",
@@ -640,6 +656,7 @@
   },
   "scripts": {
     "compile": "tsc -p ./",
+    "test": "tsc -p ./ && node --test \"out/test/*.test.js\"",
     "watch": "tsc -watch -p ./",
     "vscode:prepublish": "npm run compile",
     "package": "vsce package"

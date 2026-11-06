@@ -9,6 +9,7 @@ import { RemoteExplorer, RemoteNode } from './explorer';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
 import { listSshConfigHosts } from './sshConfig';
+import { openSshTerminal } from './terminal';
 
 interface Deps {
   configs: ConfigManager;
@@ -283,6 +284,15 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   register('sftp.showLog', () => log.show());
 
+  register('sftp.openTerminal', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
+    if (!profile) {
+      return;
+    }
+    const cwd = isRemoteNode(arg) ? (arg.isDir ? arg.path : path.posix.dirname(arg.path)) : profile.config.remotePath;
+    openSshTerminal(pool, profile, cwd);
+  });
+
   register('sftp.toggleUploadOnSave', async (arg) => {
     const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
     if (!profile) {
@@ -485,6 +495,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
         command: 'sftp.toggleUploadOnSave',
       },
       { label: `$(plug) ${vscode.l10n.t('Test connection')}`, command: 'sftp.testConnection' },
+      { label: `$(terminal) ${vscode.l10n.t('Open SSH terminal')}`, command: 'sftp.openTerminal' },
       { label: `$(account) ${vscode.l10n.t('Switch profile')}`, command: 'sftp.switchProfile' },
       { label: `$(gear) ${vscode.l10n.t('Open configuration')}`, command: 'sftp.openConfig' },
       { label: `$(debug-disconnect) ${vscode.l10n.t('Disconnect')}`, command: 'sftp.disconnect' },
