@@ -11,6 +11,14 @@ import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
 
+interface PlanSection {
+  icon: string;
+  label: string;
+  items: string[];
+  /** Wo die Datei liegt, wenn sie nur auf einer Seite existiert. */
+  side: 'local' | 'remote';
+}
+
 interface LocalWalk {
   files: Map<string, { size: number; mtimeMs: number }>;
   dirs: Set<string>;
@@ -36,46 +44,111 @@ export class TransferService {
   }
 
   /**
-   * Zeigt einen Sync-Plan zur Bestätigung: öffnet einen Bericht im Editor und
-   * fragt modal nach. Liefert true, wenn ausgeführt werden soll.
+   * Zeigt einen Sync-Plan als Mehrfachauswahl: Einträge lassen sich abwählen und
+   * per Button vergleichen. Liefert je Abschnitt die gewählten Pfade, oder
+   * undefined bei Abbruch.
    */
   private async presentPlan(
+    profile: Profile,
     title: string,
-    sections: Array<{ icon: string; label: string; items: string[] }>,
-  ): Promise<boolean> {
+    sections: PlanSection[],
+    onBoth: (rel: string) => boolean,
+  ): Promise<string[][] | undefined> {
     const total = sections.reduce((n, s) => n + s.items.length, 0);
     if (total === 0) {
       void vscode.window.showInformationMessage(vscode.l10n.t('{0}: no changes.', title));
-      return false;
+      return undefined;
     }
-    const lines = [`# ${title}`, ''];
-    for (const section of sections) {
+    type PlanItem = vscode.QuickPickItem & { rel?: string; section?: number };
+    const diffButton = { iconPath: new vscode.ThemeIcon('diff'), tooltip: vscode.l10n.t('Compare with remote') };
+    const openButton = { iconPath: new vscode.ThemeIcon('go-to-file'), tooltip: vscode.l10n.t('Open') };
+    const items: PlanItem[] = [];
+    sections.forEach((section, index) => {
       if (section.items.length === 0) {
-        continue;
+        return;
       }
-      lines.push(`## ${section.label} (${section.items.length})`, '');
-      for (const item of section.items.slice(0, 1000)) {
-        lines.push(`${section.icon} ${item}`);
+      items.push({ label: `${section.label} (${section.items.length})`, kind: vscode.QuickPickItemKind.Separator });
+      for (const rel of section.items) {
+        const both = onBoth(rel);
+        items.push({
+          label: `$(${section.icon}) ${path.posix.basename(rel)}`,
+          description: path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel),
+          rel,
+          section: index,
+          buttons: [both ? diffButton : openButton],
+        });
       }
-      if (section.items.length > 1000) {
-        lines.push(vscode.l10n.t('… and {0} more', section.items.length - 1000));
-      }
-      lines.push('');
+    });
+    const selectable = items.filter((item) => item.rel !== undefined);
+
+    const qp = vscode.window.createQuickPick<PlanItem>();
+    qp.title = title;
+    qp.placeholder = vscode.l10n.t('Uncheck files to skip them – Enter runs the selected changes');
+    qp.canSelectMany = true;
+    qp.matchOnDescription = true;
+    qp.ignoreFocusOut = true;
+    qp.items = items;
+    qp.selectedItems = selectable;
+    const updateTitle = (): void => {
+      qp.title = vscode.l10n.t('{0} – {1} of {2} selected', title, qp.selectedItems.length, selectable.length);
+    };
+    updateTitle();
+
+    const picked = await new Promise<readonly PlanItem[] | undefined>((resolve) => {
+      qp.onDidChangeSelection(updateTitle);
+      qp.onDidTriggerItemButton(({ item }) => {
+        const rel = item.rel!;
+        const section = sections[item.section!];
+        const remoteUri = profile.remoteUri(this.remoteAbs(profile, rel));
+        const localUri = vscode.Uri.file(this.localAbs(profile, rel));
+        const options = { preview: true, preserveFocus: true };
+        if (onBoth(rel)) {
+          void vscode.commands.executeCommand(
+            'vscode.diff',
+            remoteUri,
+            localUri,
+            vscode.l10n.t('{0}: Remote ↔ Local', path.posix.basename(rel)),
+            options,
+          );
+        } else {
+          void vscode.commands.executeCommand('vscode.open', section.side === 'remote' ? remoteUri : localUri, options);
+        }
+      });
+      qp.onDidAccept(() => {
+        resolve(qp.selectedItems);
+        qp.hide();
+      });
+      qp.onDidHide(() => {
+        resolve(undefined);
+        qp.dispose();
+      });
+      qp.show();
+    });
+    if (!picked || picked.length === 0) {
+      return undefined;
     }
-    const doc = await vscode.workspace.openTextDocument({ content: lines.join('\n'), language: 'markdown' });
-    await vscode.window.showTextDocument(doc, { preview: true });
-    const summary = sections
-      .filter((s) => s.items.length > 0)
-      .map((s) => `${s.items.length} ${s.label}`)
-      .join(', ');
-    const hasDeletes = sections.some((s) => s.icon === '🗑' && s.items.length > 0);
-    const confirmLabel = hasDeletes ? vscode.l10n.t('Run (incl. delete)') : vscode.l10n.t('Run');
-    const choice = await vscode.window.showWarningMessage(
-      vscode.l10n.t('{0}: {1}. Run?', title, summary),
-      { modal: true },
-      confirmLabel,
-    );
-    return choice === confirmLabel;
+    const result = sections.map(() => [] as string[]);
+    for (const item of picked) {
+      result[item.section!].push(item.rel!);
+    }
+    const deletes = sections.reduce((n, s, i) => n + (s.icon === 'trash' ? result[i].length : 0), 0);
+    if (deletes > 0) {
+      const confirmLabel = vscode.l10n.t('Run (incl. delete)');
+      const choice = await vscode.window.showWarningMessage(
+        vscode.l10n.t('{0}: {1} file(s) will be deleted. Run?', title, deletes),
+        { modal: true },
+        confirmLabel,
+      );
+      if (choice !== confirmLabel) {
+        return undefined;
+      }
+    }
+    return result;
+  }
+
+  /** Verzeichnisse, in denen noch abgewählte (also bleibende) Dateien liegen, nicht löschen. */
+  private static keepDirsWith(dirs: string[], kept: string[]): string[] {
+    return dirs.filter((dir) => !kept.some((rel) => rel.startsWith(dir + '/')));
   }
 
   cancelAll(): void {
@@ -487,26 +560,35 @@ export class TransferService {
         ),
       ]);
 
-      const toUpload: string[] = [];
+      let toUpload: string[] = [];
       for (const [rel, info] of local.files) {
         const remoteInfo = remote.files.get(rel);
         if (!remoteInfo || remoteInfo.size !== info.size || TransferService.localIsNewer(info.mtimeMs, remoteInfo.mtime)) {
           toUpload.push(rel);
         }
       }
-      const toDeleteFiles = mirror ? [...remote.files.keys()].filter((rel) => !local.files.has(rel)) : [];
-      const obsoleteDirs = mirror
+      let toDeleteFiles = mirror ? [...remote.files.keys()].filter((rel) => !local.files.has(rel)) : [];
+      let obsoleteDirs = mirror
         ? [...remote.dirs].filter((d) => !local.dirs.has(d)).sort((a, b) => b.length - a.length)
         : [];
 
       if (preview || mirror) {
-        const ok = await this.presentPlan(vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName), [
-          { icon: '⬆', label: vscode.l10n.t('upload'), items: toUpload.sort() },
-          { icon: '🗑', label: vscode.l10n.t('delete remote'), items: [...toDeleteFiles].sort() },
-        ]);
-        if (!ok) {
+        const allDeletes = toDeleteFiles;
+        const picked = await this.presentPlan(
+          profile,
+          vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName),
+          [
+            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort(), side: 'local' },
+            { icon: 'trash', label: vscode.l10n.t('delete remote'), items: [...toDeleteFiles].sort(), side: 'remote' },
+          ],
+          (rel) => local.files.has(rel) && remote.files.has(rel),
+        );
+        if (!picked) {
           return;
         }
+        [toUpload, toDeleteFiles] = picked;
+        const chosen = new Set(toDeleteFiles);
+        obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosen.has(r)));
       }
 
       for (const dir of [...local.dirs].filter((d) => !remote.dirs.has(d)).sort()) {
@@ -548,26 +630,35 @@ export class TransferService {
         this.walkLocal(profile, profile.localRoot),
       ]);
 
-      const toDownload: string[] = [];
+      let toDownload: string[] = [];
       for (const [rel, info] of remote.files) {
         const localInfo = local.files.get(rel);
         if (!localInfo || localInfo.size !== info.size || TransferService.remoteIsNewer(localInfo.mtimeMs, info.mtime)) {
           toDownload.push(rel);
         }
       }
-      const toDeleteFiles = mirror ? [...local.files.keys()].filter((rel) => !remote.files.has(rel)) : [];
-      const obsoleteDirs = mirror
+      let toDeleteFiles = mirror ? [...local.files.keys()].filter((rel) => !remote.files.has(rel)) : [];
+      let obsoleteDirs = mirror
         ? [...local.dirs].filter((d) => !remote.dirs.has(d)).sort((a, b) => b.length - a.length)
         : [];
 
       if (preview || mirror) {
-        const ok = await this.presentPlan(vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName), [
-          { icon: '⬇', label: vscode.l10n.t('download'), items: toDownload.sort() },
-          { icon: '🗑', label: vscode.l10n.t('delete local'), items: [...toDeleteFiles].sort() },
-        ]);
-        if (!ok) {
+        const allDeletes = toDeleteFiles;
+        const picked = await this.presentPlan(
+          profile,
+          vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName),
+          [
+            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort(), side: 'remote' },
+            { icon: 'trash', label: vscode.l10n.t('delete local'), items: [...toDeleteFiles].sort(), side: 'local' },
+          ],
+          (rel) => local.files.has(rel) && remote.files.has(rel),
+        );
+        if (!picked) {
           return;
         }
+        [toDownload, toDeleteFiles] = picked;
+        const chosen = new Set(toDeleteFiles);
+        obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosen.has(r)));
       }
 
       for (const dir of [...remote.dirs].sort()) {
@@ -609,8 +700,8 @@ export class TransferService {
         ),
       ]);
 
-      const toUpload: string[] = [];
-      const toDownload: string[] = [];
+      let toUpload: string[] = [];
+      let toDownload: string[] = [];
       const allRels = new Set([...local.files.keys(), ...remote.files.keys()]);
       for (const rel of allRels) {
         const localInfo = local.files.get(rel);
@@ -629,13 +720,19 @@ export class TransferService {
       }
 
       if (preview) {
-        const ok = await this.presentPlan(vscode.l10n.t('Sync: Both directions ({0})', profile.displayName), [
-          { icon: '⬆', label: vscode.l10n.t('upload'), items: toUpload.sort() },
-          { icon: '⬇', label: vscode.l10n.t('download'), items: toDownload.sort() },
-        ]);
-        if (!ok) {
+        const picked = await this.presentPlan(
+          profile,
+          vscode.l10n.t('Sync: Both directions ({0})', profile.displayName),
+          [
+            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort(), side: 'local' },
+            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort(), side: 'remote' },
+          ],
+          (rel) => local.files.has(rel) && remote.files.has(rel),
+        );
+        if (!picked) {
           return;
         }
+        [toUpload, toDownload] = picked;
       }
 
       for (const dir of [...local.dirs].filter((d) => !remote.dirs.has(d)).sort()) {

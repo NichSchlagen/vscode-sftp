@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- Sync-Vorschau als interaktive Liste statt Markdown-Bericht + Modal: Dateien einzeln abwählen, per Button direkt vergleichen (Diff) oder öffnen, Live-Zähler der Auswahl. Löschungen werden weiterhin modal bestätigt; Ordner mit abgewählten Dateien bleiben erhalten.
+- Remote-Explorer: Inline-Aktionen (Sync, Verbindung testen, Hochladen, Diff, Download), Toolbar mit Sync/Konfiguration/Profil, Mehrfachauswahl für Download und Löschen, Größe und Hover mit Rechten/Änderungsdatum, Ladebalken, Badge mit laufenden Übertragungen. Neu: „Als Arbeitsbereichsordner öffnen“ und „Lokale Kopie im Explorer zeigen“. Tastenkürzel: Entf/⌘⌫ löschen, F2 umbenennen, Strg/⌘+R aktualisieren.
+- Explorer-Kontextmenü aufgeräumt: alle SFTP-Befehle in einem Untermenü „SFTP“. Tab-Kontextmenü mit Upload/Download/Diff, Diff-Button im Editor-Titel für Remote-Dateien; Diff funktioniert jetzt auch aus `sftp://`-Editoren.
+- Statusleiste zeigt das Profil der aktiven Datei und den Upload-on-Save-Zustand; der Hover enthält klickbare Aktionen. Schnellmenü kontextabhängig und gruppiert.
+- „Konfiguration erstellen“ als Assistent: Host aus `~/.ssh/config` wählen, Remote-Pfad eingeben, fertig. Neuer Walkthrough „Erste Schritte“.
+- Tastenkürzel im Editor: Strg/⌘+Alt+U hochladen, Strg/⌘+Alt+D vergleichen.
+
 ## 0.3.1
 
 - Sync-Analyse deutlich beschleunigt: Remote-Verzeichnisse werden parallel eingelesen (bis zu 16 gleichzeitige Listings, bzw. `concurrency`, falls höher eingestellt), Symlink-Ziele parallel aufgelöst und lokaler und Remote-Scan laufen gleichzeitig statt nacheinander. Die Analyse ist jetzt abbrechbar und zeigt den Fortschritt an (Anzahl durchsuchter Ordner).

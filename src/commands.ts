@@ -8,6 +8,7 @@ import { TransferService } from './transfer';
 import { RemoteExplorer, RemoteNode } from './explorer';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
+import { listSshConfigHosts } from './sshConfig';
 
 interface Deps {
   configs: ConfigManager;
@@ -16,6 +17,7 @@ interface Deps {
   transfer: TransferService;
   explorer: RemoteExplorer;
   ownership: OwnershipService;
+  refreshStatus: () => void;
 }
 
 function configTemplate(): string {
@@ -37,6 +39,49 @@ function configTemplate(): string {
   "ignore": [".git", ".vscode", "node_modules"]
 }
 `);
+}
+
+/** Fragt nach Host (aus ~/.ssh/config oder manuell) und Remote-Pfad; undefined = abgebrochen. */
+async function configWizard(): Promise<string | undefined> {
+  const hosts = listSshConfigHosts();
+  type HostItem = vscode.QuickPickItem & { alias?: string };
+  const items: HostItem[] = [
+    { label: `$(file-code) ${vscode.l10n.t('Empty template')}`, detail: vscode.l10n.t('Fill in host, user and path yourself.') },
+  ];
+  if (hosts.length > 0) {
+    items.push({ label: '~/.ssh/config', kind: vscode.QuickPickItemKind.Separator });
+    items.push(...hosts.map((alias) => ({ label: `$(server) ${alias}`, alias })));
+  }
+  const picked =
+    hosts.length > 0
+      ? await vscode.window.showQuickPick(items, {
+          title: vscode.l10n.t('New SFTP configuration (1/2)'),
+          placeHolder: vscode.l10n.t('Choose a host from ~/.ssh/config or start with a template'),
+        })
+      : items[0];
+  if (!picked) {
+    return undefined;
+  }
+  if (!picked.alias) {
+    return configTemplate();
+  }
+  const remotePath = await vscode.window.showInputBox({
+    title: vscode.l10n.t('New SFTP configuration (2/2)'),
+    prompt: vscode.l10n.t('Remote directory on {0}', picked.alias),
+    value: '/var/www/html',
+    validateInput: (value) => (value.startsWith('/') ? undefined : vscode.l10n.t('Please enter an absolute path.')),
+  });
+  if (!remotePath) {
+    return undefined;
+  }
+  const config = {
+    name: picked.alias,
+    sshConfigHost: picked.alias,
+    remotePath,
+    uploadOnSave: true,
+    ignore: ['.git', '.vscode', 'node_modules'],
+  };
+  return JSON.stringify(config, null, 2) + '\n';
 }
 
 async function offerCreateConfig(): Promise<void> {
@@ -127,8 +172,19 @@ function isRemoteNode(arg: unknown): arg is RemoteNode {
   );
 }
 
+/** Bei Mehrfachauswahl übergibt VS Code (geklicktes Element, alle gewählten); per Tastenkürzel kommt nichts. */
+function nodesOf(arg: unknown, all: unknown, explorer: RemoteExplorer): RemoteNode[] {
+  if (Array.isArray(all) && all.length > 0) {
+    return all.filter(isRemoteNode);
+  }
+  if (isRemoteNode(arg)) {
+    return [arg];
+  }
+  return [...(explorer.view?.selection ?? [])];
+}
+
 export function registerCommands(context: vscode.ExtensionContext, deps: Deps): void {
-  const { configs, creds, pool, transfer, explorer, ownership } = deps;
+  const { configs, creds, pool, transfer, explorer, ownership, refreshStatus } = deps;
 
   const register = (command: string, handler: (...args: unknown[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
@@ -157,14 +213,18 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     try {
       await vscode.workspace.fs.stat(configUri);
     } catch {
+      const content = await configWizard();
+      if (content === undefined) {
+        return;
+      }
       await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(folder.uri, '.vscode'));
-      await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(configTemplate()));
+      await vscode.workspace.fs.writeFile(configUri, new TextEncoder().encode(content));
     }
     await vscode.window.showTextDocument(await vscode.workspace.openTextDocument(configUri));
   });
 
-  register('sftp.testConnection', async () => {
-    const profile = await pickProfile(configs, vscode.l10n.t('Choose profile to test'));
+  register('sftp.testConnection', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile to test'));
     if (!profile) {
       return;
     }
@@ -223,12 +283,13 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   register('sftp.showLog', () => log.show());
 
-  register('sftp.toggleUploadOnSave', async () => {
-    const profile = await pickProfile(configs, vscode.l10n.t('Choose profile'));
+  register('sftp.toggleUploadOnSave', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
     if (!profile) {
       return;
     }
     const enabled = configs.toggleUploadOnSave(profile);
+    refreshStatus();
     void vscode.window.showInformationMessage(
       enabled
         ? vscode.l10n.t('Upload on Save for "{0}": enabled (for this session).', profile.displayName)
@@ -296,8 +357,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   // ---------- Sync ----------
 
-  register('sftp.syncLocalToRemote', async () => {
-    const profile = await pickProfile(configs, vscode.l10n.t('Profile for Sync: Local → Remote'));
+  register('sftp.syncLocalToRemote', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for Sync: Local → Remote'));
     if (!profile) {
       return;
     }
@@ -309,8 +370,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     explorer.refresh();
   });
 
-  register('sftp.syncRemoteToLocal', async () => {
-    const profile = await pickProfile(configs, vscode.l10n.t('Profile for Sync: Remote → Local'));
+  register('sftp.syncRemoteToLocal', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for Sync: Remote → Local'));
     if (!profile) {
       return;
     }
@@ -321,8 +382,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     await transfer.syncRemoteToLocal(profile, mode.mirror, mode.preview);
   });
 
-  register('sftp.syncBoth', async () => {
-    const profile = await pickProfile(configs, vscode.l10n.t('Profile for two-way sync'));
+  register('sftp.syncBoth', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for two-way sync'));
     if (!profile) {
       return;
     }
@@ -342,6 +403,16 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
         void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
         return;
       }
+      rel = remoteRel;
+    } else if ((arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri)?.scheme === 'sftp') {
+      const uri = arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor!.document.uri;
+      const owner = configs.getProfile(uri.authority);
+      const remoteRel = owner?.relFromRemote(uri.path);
+      if (!owner || remoteRel === undefined) {
+        void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
+        return;
+      }
+      profile = owner;
       rel = remoteRel;
     } else {
       const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
@@ -379,22 +450,50 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   // ---------- Schnellmenü (Statusleiste) ----------
 
   register('sftp.showMenu', async () => {
-    const items: Array<vscode.QuickPickItem & { command: string }> = [
-      { label: `$(cloud-upload) ${vscode.l10n.t('Upload active file')}`, command: 'sftp.uploadFile' },
-      { label: `$(cloud-download) ${vscode.l10n.t('Download active file')}`, command: 'sftp.downloadFile' },
-      { label: `$(diff) ${vscode.l10n.t('Compare active file with remote')}`, command: 'sftp.diff' },
+    type MenuItem = vscode.QuickPickItem & { command?: string };
+    const sep = (label: string): MenuItem => ({ label, kind: vscode.QuickPickItemKind.Separator });
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    const fileProfile = uri?.scheme === 'file' ? configs.bestProfileForLocal(uri.fsPath) : undefined;
+    const saveProfile = fileProfile ?? (configs.profiles.length === 1 ? configs.profiles[0] : undefined);
+    const items: MenuItem[] = [];
+    if (fileProfile && uri) {
+      items.push(
+        sep(path.basename(uri.fsPath)),
+        { label: `$(cloud-upload) ${vscode.l10n.t('Upload active file')}`, command: 'sftp.uploadFile' },
+        { label: `$(cloud-download) ${vscode.l10n.t('Download active file')}`, command: 'sftp.downloadFile' },
+        { label: `$(diff) ${vscode.l10n.t('Compare active file with remote')}`, command: 'sftp.diff' },
+      );
+    } else if (uri?.scheme === 'sftp') {
+      items.push(sep(path.posix.basename(uri.path)), {
+        label: `$(diff) ${vscode.l10n.t('Compare with local')}`,
+        command: 'sftp.diff',
+      });
+    }
+    items.push(
+      sep(vscode.l10n.t('Sync')),
       { label: `$(arrow-right) ${vscode.l10n.t('Sync: Local → Remote')}`, command: 'sftp.syncLocalToRemote' },
       { label: `$(arrow-left) ${vscode.l10n.t('Sync: Remote → Local')}`, command: 'sftp.syncRemoteToLocal' },
       { label: `$(arrow-swap) ${vscode.l10n.t('Sync: Both directions')}`, command: 'sftp.syncBoth' },
-      { label: `$(save) ${vscode.l10n.t('Toggle upload on save')}`, command: 'sftp.toggleUploadOnSave' },
+      sep(vscode.l10n.t('Connection')),
+      {
+        label: `$(save) ${vscode.l10n.t('Toggle upload on save')}`,
+        description: saveProfile
+          ? configs.effectiveUploadOnSave(saveProfile)
+            ? vscode.l10n.t('Upload on Save: on')
+            : vscode.l10n.t('Upload on Save: off')
+          : undefined,
+        command: 'sftp.toggleUploadOnSave',
+      },
       { label: `$(plug) ${vscode.l10n.t('Test connection')}`, command: 'sftp.testConnection' },
       { label: `$(account) ${vscode.l10n.t('Switch profile')}`, command: 'sftp.switchProfile' },
-      { label: `$(stop-circle) ${vscode.l10n.t('Cancel transfers')}`, command: 'sftp.cancelTransfers' },
+      { label: `$(gear) ${vscode.l10n.t('Open configuration')}`, command: 'sftp.openConfig' },
       { label: `$(debug-disconnect) ${vscode.l10n.t('Disconnect')}`, command: 'sftp.disconnect' },
+      sep(''),
+      { label: `$(stop-circle) ${vscode.l10n.t('Cancel transfers')}`, command: 'sftp.cancelTransfers' },
       { label: `$(output) ${vscode.l10n.t('Show Log')}`, command: 'sftp.showLog' },
-    ];
-    const picked = await vscode.window.showQuickPick(items, { placeHolder: 'SFTP' });
-    if (picked) {
+    );
+    const picked = await vscode.window.showQuickPick(items, { title: 'SFTP', placeHolder: vscode.l10n.t('What do you want to do?') });
+    if (picked?.command) {
       await vscode.commands.executeCommand(picked.command);
     }
   });
@@ -403,19 +502,18 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   register('sftpExplorer.refresh', () => explorer.refresh());
 
-  register('sftpExplorer.download', async (arg) => {
-    if (!isRemoteNode(arg)) {
-      return;
-    }
-    const rel = arg.profile.relFromRemote(arg.path);
-    if (rel === undefined) {
-      void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
-      return;
-    }
-    if (arg.isDir) {
-      await transfer.downloadDirRel(arg.profile, rel);
-    } else {
-      await transfer.downloadFileRel(arg.profile, rel);
+  register('sftpExplorer.download', async (arg, all) => {
+    for (const node of nodesOf(arg, all, explorer)) {
+      const rel = node.profile.relFromRemote(node.path);
+      if (rel === undefined) {
+        void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
+        continue;
+      }
+      if (node.isDir) {
+        await transfer.downloadDirRel(node.profile, rel);
+      } else {
+        await transfer.downloadFileRel(node.profile, rel);
+      }
     }
   });
 
@@ -439,31 +537,38 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     explorer.refresh(arg.isDir ? arg : arg.parent);
   });
 
-  register('sftpExplorer.delete', async (arg) => {
-    if (!isRemoteNode(arg)) {
+  register('sftpExplorer.delete', async (arg, all) => {
+    const nodes = nodesOf(arg, all, explorer).filter((node) => !node.isRoot);
+    if (nodes.length === 0) {
       return;
     }
     const deleteLabel = vscode.l10n.t('Delete');
     const choice = await vscode.window.showWarningMessage(
-      vscode.l10n.t('Delete "{0}" on {1}?', arg.path, arg.profile.config.host),
-      { modal: true },
+      nodes.length === 1
+        ? vscode.l10n.t('Delete "{0}" on {1}?', nodes[0].path, nodes[0].profile.config.host)
+        : vscode.l10n.t('Delete {0} items on the server?', nodes.length),
+      { modal: true, detail: nodes.length > 1 ? nodes.map((node) => node.path).join('\n') : undefined },
       deleteLabel,
     );
     if (choice !== deleteLabel) {
       return;
     }
-    try {
-      const sftp = await pool.sftp(arg.profile);
-      await ops.rmrf(sftp, arg.path);
-      log.info(vscode.l10n.t('Remote deleted: {0}', arg.path));
-      explorer.refresh(arg.parent);
-    } catch (err) {
-      void showError(vscode.l10n.t('Delete failed: {0}', arg.path), err);
+    for (const node of nodes) {
+      try {
+        const sftp = await pool.sftp(node.profile);
+        await ops.rmrf(sftp, node.path);
+        log.info(vscode.l10n.t('Remote deleted: {0}', node.path));
+      } catch (err) {
+        void showError(vscode.l10n.t('Delete failed: {0}', node.path), err);
+      }
     }
+    // Eltern einzeln aktualisieren wäre feiner; bei Mehrfachauswahl über Ebenen hinweg ist der Gesamt-Refresh korrekt.
+    explorer.refresh(nodes.length === 1 ? nodes[0].parent : undefined);
   });
 
-  register('sftpExplorer.rename', async (arg) => {
-    if (!isRemoteNode(arg)) {
+  register('sftpExplorer.rename', async (arg0) => {
+    const arg = nodesOf(arg0, undefined, explorer)[0];
+    if (!arg || arg.isRoot) {
       return;
     }
     const newName = await vscode.window.showInputBox({
@@ -550,6 +655,37 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     } catch (err) {
       void showError(vscode.l10n.t('chmod failed: {0}', arg.path), err);
     }
+  });
+
+  register('sftp.openConfig', () => vscode.commands.executeCommand('sftp.createConfig'));
+
+  register('sftpExplorer.openInWorkspace', (arg) => {
+    if (!isRemoteNode(arg) || !arg.isDir) {
+      return;
+    }
+    const folders = vscode.workspace.workspaceFolders ?? [];
+    vscode.workspace.updateWorkspaceFolders(folders.length, 0, {
+      uri: arg.profile.remoteUri(arg.path),
+      name: `${arg.profile.displayName}: ${arg.path}`,
+    });
+  });
+
+  register('sftpExplorer.revealLocal', async (arg) => {
+    if (!isRemoteNode(arg)) {
+      return;
+    }
+    const localPath = arg.profile.remoteToLocal(arg.path);
+    if (!localPath) {
+      void vscode.window.showWarningMessage(vscode.l10n.t('Path is outside the configured remotePath.'));
+      return;
+    }
+    try {
+      await vscode.workspace.fs.stat(vscode.Uri.file(localPath));
+    } catch {
+      void vscode.window.showInformationMessage(vscode.l10n.t('No local copy yet: {0}', localPath));
+      return;
+    }
+    await vscode.commands.executeCommand('revealInExplorer', vscode.Uri.file(localPath));
   });
 
   register('sftpExplorer.copyPath', async (arg) => {

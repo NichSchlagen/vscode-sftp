@@ -13,6 +13,18 @@ export interface RemoteNode {
   isDir: boolean;
   isRoot: boolean;
   parent?: RemoteNode;
+  entry?: ops.RemoteEntry;
+}
+
+function formatSize(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let value = bytes;
+  let unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  return `${unit === 0 ? value : value.toFixed(1)} ${units[unit]}`;
 }
 
 export class RemoteExplorer
@@ -23,6 +35,8 @@ export class RemoteExplorer
 
   private readonly _onDidChangeTreeData = new vscode.EventEmitter<RemoteNode | undefined>();
   readonly onDidChangeTreeData = this._onDidChangeTreeData.event;
+  /** Wird in activate() gesetzt; für Auswahl bei Tastenkürzeln und das Transfer-Badge. */
+  view?: vscode.TreeView<RemoteNode>;
 
   constructor(
     private readonly configs: ConfigManager,
@@ -49,7 +63,29 @@ export class RemoteExplorer
     );
     item.resourceUri = node.profile.remoteUri(node.path);
     item.contextValue = node.isDir ? 'sftpDir' : 'sftpFile';
-    item.tooltip = node.path;
+    const entry = node.entry;
+    if (entry) {
+      const modified = new Date(entry.mtime * 1000).toLocaleString();
+      if (!node.isDir) {
+        item.description = formatSize(entry.size);
+      }
+      const tooltip = new vscode.MarkdownString();
+      tooltip.appendMarkdown(`**${node.name}**${entry.isSymlink ? ' $(link)' : ''}\n\n`);
+      tooltip.appendCodeblock(node.path, 'text');
+      tooltip.appendMarkdown(
+        [
+          node.isDir ? '' : `${vscode.l10n.t('Size')}: ${formatSize(entry.size)}`,
+          `${vscode.l10n.t('Modified')}: ${modified}`,
+          `${vscode.l10n.t('Permissions')}: \`${entry.mode.toString(8).padStart(4, '0')}\``,
+        ]
+          .filter(Boolean)
+          .join('  \n'),
+      );
+      tooltip.supportThemeIcons = true;
+      item.tooltip = tooltip;
+    } else {
+      item.tooltip = node.path;
+    }
     if (!node.isDir) {
       item.command = { command: 'vscode.open', title: vscode.l10n.t('Open'), arguments: [item.resourceUri] };
     }
@@ -67,8 +103,10 @@ export class RemoteExplorer
       }));
     }
     try {
-      const sftp = await this.pool.sftp(node.profile);
-      const entries = await ops.listDir(sftp, node.path);
+      // Ladeindikator direkt im View (blaue Leiste), statt stiller Wartezeit beim Verbinden.
+      const entries = await vscode.window.withProgress({ location: { viewId: 'sftpExplorer' } }, async () =>
+        ops.listDir(await this.pool.sftp(node.profile), node.path),
+      );
       entries.sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
       return entries.map((entry) => ({
         profile: node.profile,
@@ -77,6 +115,7 @@ export class RemoteExplorer
         isDir: entry.isDir,
         isRoot: false,
         parent: node,
+        entry,
       }));
     } catch (err) {
       void showError(vscode.l10n.t('Could not read remote directory: {0}', node.path), err);

@@ -29,5 +29,18 @@
   "command.sftpExplorer.copyPath": "Remote-Pfad kopieren",
   "view.sftpExplorer.name": "Remote-Explorer",
   "viewsWelcome.sftpExplorer": "Keine SFTP-Konfiguration gefunden.\n[Konfiguration erstellen](command:sftp.createConfig)\nLege eine Datei „.vscode/sftp.json“ im Projekt an, um loszulegen.",
-  "config.sftp.logLevel.description": "Detailgrad des SFTP-Logs im Output-Panel."
+  "config.sftp.logLevel.description": "Detailgrad des SFTP-Logs im Output-Panel.",
+  "command.sftp.openConfig": "Konfiguration öffnen",
+  "command.sftpExplorer.openInWorkspace": "Als Arbeitsbereichsordner öffnen",
+  "command.sftpExplorer.revealLocal": "Lokale Kopie im Explorer zeigen",
+  "walkthrough.title": "Erste Schritte mit SFTP Sync",
+  "walkthrough.description": "Verbinde einen Projektordner in unter einer Minute mit einem Server.",
+  "walkthrough.createConfig.title": "Server verbinden",
+  "walkthrough.createConfig.description": "Wähle einen Host aus deiner ~/.ssh/config oder starte mit einer Vorlage. Die Einstellungen liegen in .vscode/sftp.json.\n[Konfiguration erstellen](command:sftp.createConfig)",
+  "walkthrough.testConnection.title": "Verbindung testen",
+  "walkthrough.testConnection.description": "Prüft Login und ob das Remote-Verzeichnis existiert. Passwörter landen im Schlüsselbund des Systems.\n[Verbindung testen](command:sftp.testConnection)",
+  "walkthrough.explorer.title": "Server durchsuchen",
+  "walkthrough.explorer.description": "Im Remote-Explorer öffnest, bearbeitest, verschiebst (Drag & Drop), benennst und chmodest du Dateien direkt auf dem Server.\n[Remote-Explorer öffnen](command:sftpExplorer.focus)",
+  "walkthrough.sync.title": "Projekt synchronisieren",
+  "walkthrough.sync.description": "Jede Änderung vorab sehen, Unerwünschtes abwählen und Dateien vergleichen, bevor etwas übertragen wird.\n[Sync: Lokal → Remote](command:sftp.syncLocalToRemote)"
 }

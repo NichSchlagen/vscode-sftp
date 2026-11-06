@@ -30,23 +30,35 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const explorer = new RemoteExplorer(configs, pool, transfer);
   const fsProvider = new SftpFileSystemProvider(configs, pool, ownership);
 
+  explorer.view = vscode.window.createTreeView('sftpExplorer', {
+    treeDataProvider: explorer,
+    dragAndDropController: explorer,
+    showCollapseAll: true,
+    canSelectMany: true,
+  });
   context.subscriptions.push(
     watchers,
     vscode.workspace.registerFileSystemProvider('sftp', fsProvider, { isCaseSensitive: true }),
-    vscode.window.createTreeView('sftpExplorer', {
-      treeDataProvider: explorer,
-      dragAndDropController: explorer,
-      showCollapseAll: true,
-    }),
+    explorer.view,
   );
 
-  registerCommands(context, { configs, creds, pool, transfer, explorer, ownership });
-
   let activeTransfers = 0;
+  registerCommands(context, {
+    configs,
+    creds,
+    pool,
+    transfer,
+    explorer,
+    ownership,
+    refreshStatus: () => statusBar.update(configs, activeTransfers),
+  });
+
   context.subscriptions.push(
     transfer.onDidChangeActivity((count) => {
       activeTransfers = count;
       statusBar.update(configs, count);
+      explorer.view!.badge =
+        count > 0 ? { value: count, tooltip: vscode.l10n.t('{0} active transfer(s)', count) } : undefined;
     }),
     configs.onDidChange(() => {
       ownership.clearCache();
@@ -54,6 +66,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       statusBar.update(configs, activeTransfers);
       explorer.refresh();
     }),
+    vscode.window.onDidChangeActiveTextEditor(() => statusBar.update(configs, activeTransfers)),
   );
 
   // Konfigurationsdatei beobachten und bei Änderungen neu laden

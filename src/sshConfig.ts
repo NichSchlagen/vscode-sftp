@@ -110,3 +110,22 @@ export function readSshConfigHost(alias: string, configFile?: string): SshConfig
   log.debug(vscode.l10n.t('~/.ssh/config: host "{0}" → {1}', alias, JSON.stringify(result)));
   return result;
 }
+
+/** Konkrete Host-Aliase aus ~/.ssh/config (ohne Wildcard-Muster), für den Einrichtungsassistenten. */
+export function listSshConfigHosts(configFile?: string): string[] {
+  const file = configFile ? expandHome(configFile) : path.join(os.homedir(), '.ssh', 'config');
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return [];
+  }
+  const hosts = new Set<string>();
+  for (const raw of text.split(/\r?\n/)) {
+    const [keyword, ...rest] = raw.trim().replace(/=/, ' ').split(/\s+/);
+    if (keyword?.toLowerCase() === 'host') {
+      rest.filter((h) => h && !/[*?!]/.test(h)).forEach((h) => hosts.add(h));
+    }
+  }
+  return [...hosts];
+}
