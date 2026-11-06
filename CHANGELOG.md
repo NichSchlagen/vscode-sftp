@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 - Sync in beide Richtungen mit Drei-Wege-Vergleich: Der Stand des letzten Abgleichs wird je Datei im Workspace gespeichert. Übertragen wird nur die tatsächlich geänderte Seite, Löschungen werden zur anderen Seite weitergegeben, beidseitige Änderungen erscheinen als (abgewählter) Konflikt. Löschungen und Konflikte werden immer zur Bestätigung angezeigt.
 - `conflictCheck` funktioniert jetzt auch nach einem Neustart von VS Code (Abgleichsstand bleibt erhalten statt nur im Speicher).
