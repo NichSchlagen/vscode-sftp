@@ -212,7 +212,7 @@
   "What do you want to do?": "Was möchtest du tun?",
   "{0} active transfer(s)": "{0} laufende Übertragung(en)",
   "{0} – {1} of {2} selected": "{0} – {1} von {2} ausgewählt",
-  "{0}: {1} file(s) will be deleted. Run?": "{0}: {1} Datei(en) werden gelöscht. Ausführen?",
+  "{0}: {1} item(s) will be deleted. Run?": "{0}: {1} Einträge werden gelöscht. Ausführen?",
   "Open SSH terminal": "SSH-Terminal öffnen",
   "Connecting to {0} …": "Verbinde mit {0} …",
   "Connection failed: {0}": "Verbindung fehlgeschlagen: {0}",

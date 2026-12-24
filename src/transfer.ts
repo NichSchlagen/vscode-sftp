@@ -148,7 +148,7 @@ export class TransferService {
     if (deletes > 0) {
       const confirmLabel = vscode.l10n.t('Run (incl. delete)');
       const choice = await vscode.window.showWarningMessage(
-        vscode.l10n.t('{0}: {1} file(s) will be deleted. Run?', title, deletes),
+        vscode.l10n.t('{0}: {1} item(s) will be deleted. Run?', title, deletes),
         { modal: true },
         confirmLabel,
       );

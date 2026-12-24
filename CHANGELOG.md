@@ -69,6 +69,8 @@ configuration format may change in a minor release; such a change is listed unde
   `useTempFile` through a temporary file, and with the local time stamp. A file of the project
   put at its own place is remembered, so the next sync in both directions no longer takes it
   for a conflict.
+- The question before deleting counts *items*, since a sync in both directions now deletes
+  folders as well as files.
 
 ### Security
 
