@@ -1,4 +1,9 @@
+import * as crypto from 'crypto';
 import { Minimatch } from 'minimatch';
+
+/** Hidden name next to the target that a transfer writes to before it takes the real name. */
+export const tempNameFor = (name: string): string => `.${name}.${crypto.randomBytes(6).toString('hex')}.tmp`;
+const TEMP_NAME = /(^|\/)\.[^/]+\.[0-9a-f]{12}\.tmp$/;
 
 /** Kompilierte Ignore-Regel (gitignore-ähnliche Semantik). */
 interface IgnoreRule {
@@ -78,6 +83,9 @@ export class IgnoreMatcher {
     }
     if (rel === '.vscode/sftp.json') {
       return true; // Zugangsdaten niemals übertragen
+    }
+    if (TEMP_NAME.test(rel)) {
+      return true; // a transfer still writing, or one that crashed: never a file of the project
     }
     const cached = this.cache.get(rel);
     if (cached !== undefined) {

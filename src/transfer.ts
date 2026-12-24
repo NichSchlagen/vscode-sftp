@@ -1,4 +1,3 @@
-import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -7,6 +6,7 @@ import { Profile } from './config';
 import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { HookRunner } from './hooks';
+import { tempNameFor } from './ignore';
 import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
@@ -258,7 +258,7 @@ export class TransferService {
     // In temporäre Datei im selben Verzeichnis laden, Attribute setzen, dann
     // atomar auf den Zielnamen umbenennen. So sieht ein Leser nie eine halb
     // geschriebene Datei, und ein Abbruch beschädigt das Original nicht.
-    const tempPath = path.posix.join(dir, `.${path.posix.basename(remotePath)}.${crypto.randomBytes(6).toString('hex')}.tmp`);
+    const tempPath = path.posix.join(dir, tempNameFor(path.posix.basename(remotePath)));
     try {
       await ops.fastPut(sftp, localPath, tempPath);
       const timesSet = await ops.setTimes(sftp, tempPath, mtime);
@@ -276,7 +276,15 @@ export class TransferService {
     const localPath = this.localAbs(profile, rel);
     const remotePath = this.remoteAbs(profile, rel);
     await fs.promises.mkdir(path.dirname(localPath), { recursive: true });
-    await ops.fastGet(sftp, remotePath, localPath);
+    // A cut-off download must not stand in for the file: it would look changed and be uploaded.
+    const tempPath = path.join(path.dirname(localPath), tempNameFor(path.basename(localPath)));
+    try {
+      await ops.fastGet(sftp, remotePath, tempPath);
+      await fs.promises.rename(tempPath, localPath);
+    } catch (err) {
+      await fs.promises.rm(tempPath, { force: true }).catch(() => undefined);
+      throw err;
+    }
     const stats = await ops.stat(sftp, remotePath);
     await fs.promises.utimes(localPath, stats.mtime, stats.mtime).catch(() => undefined);
     const localStats = await fs.promises.stat(localPath);

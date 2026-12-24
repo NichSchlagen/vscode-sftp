@@ -142,7 +142,8 @@ The `ignore` list works like `.gitignore`:
 ]
 ```
 
-`.vscode/sftp.json` is always ignored, whatever the list says.
+`.vscode/sftp.json` is always ignored, whatever the list says, and so are the hidden temporary
+files a transfer writes to (`.index.php.a1b2c3d4e5f6.tmp`).
 
 ### Profiles (dev / prod)
 
@@ -241,7 +242,7 @@ deploy ALL=(root) NOPASSWD: /usr/lib/openssh/sftp-server
 ```
 
 With `useTempFile`, every file is first uploaded to a hidden temporary file **in the same
-folder** (`.index.php.a1b2c3.tmp`), gets its time stamps and owner, and is then renamed to
+folder** (`.index.php.a1b2c3d4e5f6.tmp`), gets its time stamps and owner, and is then renamed to
 its final name **atomically**:
 
 - A running service (a web server, an import watcher) **never** sees a half-written file:

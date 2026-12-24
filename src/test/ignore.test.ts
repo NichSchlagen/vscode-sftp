@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { IgnoreMatcher } from '../ignore';
+import { IgnoreMatcher, tempNameFor } from '../ignore';
 
 test('Muster ohne Slash gelten in jeder Tiefe', () => {
   const m = new IgnoreMatcher(['.DS_Store', '*.log']);
@@ -40,4 +40,14 @@ test('sftp.json wird immer ignoriert, die Wurzel nie', () => {
   assert.equal(m.isIgnored('.vscode/sftp.json'), true);
   assert.equal(m.isIgnored(''), false);
   assert.equal(m.shouldPruneDir(''), false);
+});
+
+test('a transfer temp file is always ignored, at any depth', () => {
+  const m = new IgnoreMatcher([]);
+  const name = tempNameFor('index.php');
+  assert.match(name, /^\.index\.php\.[0-9a-f]{12}\.tmp$/);
+  assert.equal(m.isIgnored(name), true);
+  assert.equal(m.isIgnored(`src/${name}`), true);
+  assert.equal(m.isIgnored('.index.php.tmp'), false);
+  assert.equal(m.isIgnored('notes.tmp'), false);
 });

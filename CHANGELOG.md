@@ -40,6 +40,10 @@ configuration format may change in a minor release; such a change is listed unde
   folder missing on the server was deleted with everything in it, ignored files included, and
   with an own `ignore` list that left out `.vscode` that took `.vscode/sftp.json` too. Now
   such a folder goes only once it is empty, as in the other directions.
+- A download that breaks off no longer leaves a cut-off local file. It looked changed, so the
+  next sync could upload it over the complete copy on the server. A file is now downloaded to
+  a hidden temporary file next to it and only then takes its name. Such temporary files are
+  always ignored, so the watcher does not upload one while it is still being written.
 
 ### Security
 
