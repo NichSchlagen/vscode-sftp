@@ -18,6 +18,10 @@ configuration format may change in a minor release; such a change is listed unde
 
 ### Security
 
+- `minimatch` is updated from 9 to 11, and with it `brace-expansion` from 2 to 5. Both had
+  advisories for patterns that make matching take unbounded time or memory. The patterns
+  matched here are the `ignore` list of your own `sftp.json`, so only a project's own
+  configuration could have set one off.
 - The `.vsix` no longer carries what node-gyp leaves behind when it builds the native modules
   of `ssh2`: Makefiles, object files and debug symbols, which held paths from the machine the
   package was built on.
