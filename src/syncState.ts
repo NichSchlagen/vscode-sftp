@@ -23,6 +23,32 @@ export function remoteIsNewer(localMtimeMs: number, remoteMtimeSec: number): boo
   return remoteMtimeSec > sec(localMtimeMs) + 1;
 }
 
+/** Size and time agree: the same file, as far as a listing can tell. */
+export function isSame(l: { size: number; mtimeMs: number }, r: { size: number; mtime: number }): boolean {
+  return l.size === r.size && !differs(sec(l.mtimeMs), r.mtime);
+}
+
+/**
+ * Whether copying rel to one side would overwrite a change made there that the other side has
+ * never had (D10). Never synced, the newer file may overwrite the older one, as in planBoth.
+ */
+export function overwritesChange(
+  rel: string,
+  to: 'local' | 'remote',
+  local: LocalFiles,
+  remote: RemoteFiles,
+  base: Map<string, BaseEntry>,
+): boolean {
+  const l = local.get(rel);
+  const r = remote.get(rel);
+  if (!l || !r || isSame(l, r)) return false;
+  const b = base.get(rel);
+  if (to === 'remote') {
+    return b ? r.size !== b.s || differs(r.mtime, b.r) : !localIsNewer(l.mtimeMs, r.mtime);
+  }
+  return b ? l.size !== b.s || differs(sec(l.mtimeMs), b.l) : !remoteIsNewer(l.mtimeMs, r.mtime);
+}
+
 export interface BothPlan {
   upload: string[];
   download: string[];
@@ -52,7 +78,7 @@ export function planBoth(local: LocalFiles, remote: RemoteFiles, base: Map<strin
     const localChanged = l && b ? l.size !== b.s || differs(sec(l.mtimeMs), b.l) : true;
     const remoteChanged = r && b ? r.size !== b.s || differs(r.mtime, b.r) : true;
     if (l && r) {
-      const same = l.size === r.size && !differs(sec(l.mtimeMs), r.mtime);
+      const same = isSame(l, r);
       if (b && localChanged && !remoteChanged) {
         plan.upload.push(rel);
       } else if (b && remoteChanged && !localChanged) {

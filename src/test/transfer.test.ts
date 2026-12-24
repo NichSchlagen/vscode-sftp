@@ -1,0 +1,261 @@
+import { resetUi, ui } from './vscodeStub';
+import { TestContext, test } from 'node:test';
+import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type { Memento, WorkspaceFolder } from 'vscode';
+import { Profile, ResolvedConfig } from '../config';
+import { SyncState } from '../syncState';
+import { TransferService } from '../transfer';
+
+const T = 1_700_000_000;
+
+type Done = (err: Error | null, value?: unknown) => void;
+
+/** The part of an SFTP session a transfer uses, on a local folder. Times are seconds, as SFTP has them. */
+function folderAsServer(): Record<string, unknown> {
+  const reply = (work: Promise<unknown>, done: Done): void => {
+    work.then(
+      (value) => done(null, value),
+      (err: NodeJS.ErrnoException) => done(Object.assign(err, { code: err.code === 'ENOENT' ? 2 : 4 })),
+    );
+  };
+  const attrs = (s: fs.Stats) => ({
+    size: s.size,
+    mode: s.mode,
+    uid: s.uid,
+    gid: s.gid,
+    mtime: Math.floor(s.mtimeMs / 1000),
+    isDirectory: () => s.isDirectory(),
+  });
+  const p = fs.promises;
+  return {
+    stat: (at: string, done: Done) => reply(p.stat(at).then(attrs), done),
+    lstat: (at: string, done: Done) => reply(p.lstat(at).then(attrs), done),
+    readdir: (at: string, done: Done) =>
+      reply(
+        p.readdir(at).then((names) =>
+          Promise.all(names.map(async (filename) => ({ filename, attrs: attrs(await p.lstat(path.join(at, filename))) }))),
+        ),
+        done,
+      ),
+    mkdir: (at: string, done: Done) => reply(p.mkdir(at), done),
+    rmdir: (at: string, done: Done) => reply(p.rmdir(at), done),
+    unlink: (at: string, done: Done) => reply(p.unlink(at), done),
+    rename: (from: string, to: string, done: Done) => reply(p.rename(from, to), done),
+    chmod: (at: string, mode: number, done: Done) => reply(p.chmod(at, mode), done),
+    setstat: (at: string, a: { atime?: number; mtime?: number }, done: Done) =>
+      reply(a.mtime === undefined ? Promise.resolve() : p.utimes(at, a.atime!, a.mtime), done),
+    fastPut: (from: string, to: string, done: Done) => reply(p.copyFile(from, to), done),
+    fastGet: (from: string, to: string, done: Done) => reply(p.copyFile(from, to), done),
+  };
+}
+
+function setup(t: TestContext, config: Partial<ResolvedConfig> = {}) {
+  resetUi();
+  const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pendel-')));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const side = (name: string) => {
+    const base = path.join(root, name);
+    fs.mkdirSync(base);
+    return {
+      base,
+      write: (rel: string, text: string, time: number) => {
+        const at = path.join(base, rel);
+        fs.mkdirSync(path.dirname(at), { recursive: true });
+        fs.writeFileSync(at, text);
+        fs.utimesSync(at, time, time);
+      },
+      read: (rel: string) => fs.readFileSync(path.join(base, rel), 'utf8'),
+    };
+  };
+  const here = side('here');
+  const server = side('server');
+  const profile = new Profile('p', { uri: { fsPath: here.base } } as unknown as WorkspaceFolder, {
+    name: 'p',
+    host: 'h',
+    port: 22,
+    username: 'u',
+    remotePath: server.base,
+    ignore: [],
+    concurrency: 4,
+    useTempFile: false,
+    conflictCheck: true,
+    confirmSync: false,
+    ...config,
+  } as ResolvedConfig);
+  const hooks: string[] = [];
+  const hook = async (_: unknown, event: string): Promise<void> => void hooks.push(event);
+  const memento = { get: () => undefined, update: async () => undefined, keys: () => [] } as unknown as Memento;
+  const state = new SyncState(memento);
+  t.after(() => state.flush());
+  const sftp = folderAsServer();
+  const service = new TransferService(
+    { sftp: async () => sftp } as never,
+    { apply: async () => undefined } as never,
+    { run: hook, runDebounced: hook } as never,
+    state,
+  );
+  return { here, server, profile, service, hooks, sftp, at: (rel: string) => path.join(here.base, rel) };
+}
+
+/** a.txt synced once, then changed on the server and, later, here. */
+async function changedOnBothSides(t: TestContext, config?: Partial<ResolvedConfig>) {
+  const s = setup(t, config);
+  s.here.write('a.txt', 'v1', T);
+  await s.service.uploadFile(s.profile, s.at('a.txt'));
+  assert.equal(s.server.read('a.txt'), 'v1');
+  s.server.write('a.txt', 'theirs', T + 100);
+  s.here.write('a.txt', 'mine!', T + 200);
+  s.hooks.length = 0;
+  return s;
+}
+
+test('an upload asks before it overwrites a change on the server, and Compare overwrites nothing', async (t) => {
+  const s = await changedOnBothSides(t);
+  ui.answer = 'Compare';
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  assert.equal(ui.asked.length, 1);
+  assert.deepEqual(ui.commands, ['sftp.diff']);
+  assert.equal(s.server.read('a.txt'), 'theirs');
+  assert.deepEqual(s.hooks, []);
+
+  ui.answer = 'Overwrite';
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  assert.equal(s.server.read('a.txt'), 'mine!');
+});
+
+test('an ordinary save is not asked about', async (t) => {
+  const s = setup(t);
+  for (const [text, time] of [['v1', T], ['v2 longer', T + 10], ['v3', T + 20]] as const) {
+    s.here.write('a.txt', text, time);
+    await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+    assert.equal(s.server.read('a.txt'), text);
+  }
+  assert.deepEqual(ui.asked, []);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('conflictCheck: false uploads without asking', async (t) => {
+  const s = await changedOnBothSides(t, { conflictCheck: false });
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  await s.service.syncLocalToRemote(s.profile, false, false);
+  assert.deepEqual([ui.asked, ui.previews], [[], []]);
+  assert.equal(s.server.read('a.txt'), 'mine!');
+});
+
+test('an upload that broke off is not mistaken for a change by someone else', async (t) => {
+  const s = setup(t);
+  s.here.write('a.txt', 'v1', T);
+  await s.service.uploadFile(s.profile, s.at('a.txt'));
+  s.here.write('a.txt', 'version two', T + 10);
+  const fastPut = s.sftp.fastPut;
+  s.sftp.fastPut = (_: string, to: string, done: Done) => {
+    fs.writeFileSync(to, 'ver');
+    done(new Error('connection lost'));
+  };
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  assert.equal(ui.errors.length, 1);
+  s.sftp.fastPut = fastPut;
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  assert.deepEqual(ui.asked, []);
+  assert.equal(s.server.read('a.txt'), 'version two');
+});
+
+test('a download asks before it overwrites a local change; one nobody asked for gives way', async (t) => {
+  const s = await changedOnBothSides(t);
+  await s.service.downloadFile(s.profile, s.at('a.txt'), false);
+  assert.deepEqual(ui.asked, []);
+  assert.equal(s.here.read('a.txt'), 'mine!');
+
+  await s.service.downloadFile(s.profile, s.at('a.txt'));
+  assert.equal(ui.asked.length, 1);
+  assert.equal(s.here.read('a.txt'), 'mine!');
+
+  ui.answer = 'Overwrite';
+  await s.service.downloadFile(s.profile, s.at('a.txt'));
+  assert.equal(s.here.read('a.txt'), 'theirs');
+});
+
+for (const [name, run, kept, lost] of [
+  ['sync local → remote', 'syncLocalToRemote', 'server', 'theirs'],
+  ['sync remote → local', 'syncRemoteToLocal', 'here', 'mine!'],
+  ['folder upload', 'uploadDir', 'server', 'theirs'],
+  ['folder download', 'downloadDir', 'here', 'mine!'],
+] as const) {
+  test(`${name}: "transfer only" shows a file it would overwrite, unchecked, and moves the rest`, async (t) => {
+    const s = await changedOnBothSides(t);
+    const from = kept === 'server' ? s.here : s.server;
+    from.write('sub/new.txt', 'new', T);
+    const go = () =>
+      run === 'uploadDir' || run === 'downloadDir'
+        ? s.service[run](s.profile, s.here.base)
+        : s.service[run](s.profile, false, false);
+    await go();
+    assert.deepEqual(ui.previews, [{ all: ['sub/new.txt', 'a.txt'], preselected: ['sub/new.txt'] }]);
+    assert.equal(s[kept].read('a.txt'), lost);
+    assert.equal(s[kept].read('sub/new.txt'), 'new');
+
+    ui.pick = () => ['a.txt'];
+    await go();
+    assert.equal(s.here.read('a.txt'), s.server.read('a.txt'));
+    assert.deepEqual(ui.errors, []);
+  });
+}
+
+test('a one-way sync with nothing at risk shows no preview', async (t) => {
+  const s = setup(t);
+  s.here.write('a.txt', 'a', T);
+  s.here.write('b/c.txt', 'c', T);
+  await s.service.syncLocalToRemote(s.profile, false, false);
+  s.here.write('a.txt', 'a2', T + 10);
+  await s.service.syncLocalToRemote(s.profile, false, false);
+  assert.deepEqual(ui.previews, []);
+  assert.equal(s.server.read('a.txt'), 'a2');
+  assert.equal(s.server.read('b/c.txt'), 'c');
+});
+
+test('a one-way sync learns files already alike, so a later change on the server is noticed', async (t) => {
+  const s = setup(t);
+  s.here.write('a.txt', 'same', T);
+  s.server.write('a.txt', 'same', T);
+  await s.service.syncLocalToRemote(s.profile, false, false);
+  s.server.write('a.txt', 'theirs', T + 100);
+  s.here.write('a.txt', 'mine!', T + 200);
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  assert.equal(ui.asked.length, 1);
+  assert.equal(s.server.read('a.txt'), 'theirs');
+});
+
+test('a mirror deletes what was left checked, and keeps a conflict', async (t) => {
+  const s = await changedOnBothSides(t);
+  s.server.write('old/gone.txt', 'x', T);
+  s.server.write('kept/stay.txt', 'x', T);
+  ui.pick = (preselected) => preselected.filter((rel) => rel !== 'kept/stay.txt');
+  ui.answer = 'Run (incl. delete)';
+  await s.service.syncLocalToRemote(s.profile, true, true);
+  assert.deepEqual(ui.previews[0].all, ['a.txt', 'kept/stay.txt', 'old/gone.txt']);
+  assert.equal(s.server.read('a.txt'), 'theirs');
+  assert.equal(fs.existsSync(path.join(s.server.base, 'old')), false);
+  assert.equal(s.server.read('kept/stay.txt'), 'x');
+});
+
+test('upload here asks before it replaces a different file, and can skip only those', async (t) => {
+  const s = setup(t);
+  s.server.write('in/drop/a.txt', 'theirs', T);
+  s.here.write('drop/a.txt', 'mine!', T + 50);
+  s.here.write('drop/b.txt', 'b', T);
+  const target = path.join(s.server.base, 'in');
+  await s.service.uploadExternal(s.profile, s.at('drop'), target);
+  assert.equal(fs.existsSync(path.join(target, 'drop/b.txt')), false, 'canceled: nothing is uploaded');
+
+  ui.answer = 'Skip these';
+  await s.service.uploadExternal(s.profile, s.at('drop'), target);
+  assert.equal(s.server.read('in/drop/a.txt'), 'theirs');
+  assert.equal(s.server.read('in/drop/b.txt'), 'b');
+
+  ui.answer = 'Overwrite';
+  await s.service.uploadExternal(s.profile, s.at('drop/a.txt'), path.join(target, 'drop'));
+  assert.equal(s.server.read('in/drop/a.txt'), 'mine!');
+});

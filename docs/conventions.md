@@ -43,7 +43,7 @@ Settled, and re-opened only by a reason that has not already been weighed below.
 | Configuration | `.vscode/sftp.json`, JSONC through `jsonc-parser`, validated by `schemas/sftp.schema.json` |
 | Ignore patterns | `minimatch`, with gitignore-style negation on top (`src/ignore.ts`) |
 | Translations | `package.nls*.json` for the manifest, `vscode.l10n` for runtime strings |
-| Tests | `node:test`, against modules that do not import `vscode` at runtime |
+| Tests | `node:test`, against modules that do not import `vscode` at runtime; `src/transfer.ts` runs against a stub of it and a local folder as the server |
 | Delivery | A `.vsix` built by `vsce`, attached to a GitHub release and published from there to the VS Code Marketplace ([D9](decisions/d09-marketplace-through-trusted-publishing.md)) |
 | Licence | MIT ([D1](decisions/d01-mit.md)) |
 
@@ -67,7 +67,9 @@ These are not negotiable. A change that requires breaking one needs a discussion
 4. **Host keys are checked unless the user switched it off.** The default is `ask`, and a
    changed key is a warning, never a silent accept.
 5. **Nothing is deleted, and no conflict resolved, without a preview.** Deletions and
-   conflicts in a sync are always shown for confirmation; a conflict starts unchecked.
+   conflicts in a sync are always shown for confirmation; a conflict starts unchecked. A
+   transfer in one direction asks before it overwrites a change the other side has never had
+   ([D10](decisions/d10-no-overwrite-without-a-question.md)).
 6. **Remote files are edited through `sftp://`, not through temporary copies**
    ([D7](decisions/d07-remote-files-through-a-file-system-provider.md)).
 7. **Anything that becomes part of a shell command on the server is validated first.** A

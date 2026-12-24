@@ -286,7 +286,7 @@ function resolveRaw(raw: RawConfig, errors: string[]): ResolvedConfig | undefine
     useTempFile: raw.useTempFile === true,
     uploadOnSave: raw.uploadOnSave === true,
     downloadOnOpen: raw.downloadOnOpen === true,
-    conflictCheck: raw.conflictCheck === true,
+    conflictCheck: raw.conflictCheck !== false,
     confirmSync: raw.confirmSync === true,
     ignore: Array.isArray(raw.ignore) ? raw.ignore.filter((p): p is string => typeof p === 'string') : DEFAULT_IGNORE,
     watcher,

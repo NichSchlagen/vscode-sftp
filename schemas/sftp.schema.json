@@ -160,8 +160,8 @@
         },
         "conflictCheck": {
           "type": "boolean",
-          "default": false,
-          "description": "Vor dem Hochladen einer einzelnen Datei prüfen, ob die Remote-Version seit dem letzten Abgleich fremdverändert wurde, und ggf. nachfragen (Überschreiben/Herunterladen/Abbrechen). Schützt vor versehentlichem Überschreiben fremder Änderungen."
+          "default": true,
+          "description": "Vor jeder Übertragung prüfen, ob sie auf der Zielseite eine Änderung überschreiben würde, die der anderen Seite fehlt, und dann nachfragen. Gilt für einzelne Dateien, Ordner, Upload bei Speichern, den Watcher und die Syncs in eine Richtung. false schaltet die Prüfung dort ab; der Sync in beide Richtungen zeigt Konflikte immer."
         },
         "confirmSync": {
           "type": "boolean",

@@ -112,7 +112,7 @@ validation as you type.
 | `hop` | object \| array | – | Jump host(s), see below |
 | `sshConfigHost` | string | – | Take defaults from this `~/.ssh/config` alias |
 | `hooks` | object | – | Remote commands on events (`beforeUpload` / `afterUpload` / `afterSync`) |
-| `conflictCheck` | boolean | `false` | Before a single upload, check for a change on the server since the last sync |
+| `conflictCheck` | boolean | `true` | Ask before a transfer overwrites a change the other side does not have, see below |
 | `confirmSync` | boolean | `false` | Preview every sync before it runs |
 | `uploadOnSave` | boolean | `false` | Upload on save |
 | `downloadOnOpen` | boolean | `false` | Fetch a newer remote version on open |
@@ -337,10 +337,16 @@ for root.
 - **Preview:** choose "Preview, then transfer" when syncing, or set `confirmSync: true`. Every
   planned upload, download and **deletion** is listed before anything happens. **Mirror**
   always shows the preview.
-- **Conflict protection (`conflictCheck: true`):** if a file changed on the server since the
-  last sync, the extension asks before overwriting it (overwrite / compare / cancel), which
-  protects other people's changes. Compare opens the diff and overwrites neither side. The last sync's state is kept in the workspace and
-  survives a restart of VS Code.
+- **Conflict protection (`conflictCheck`, on by default):** if a file changed on the server
+  since the last sync, an upload asks before overwriting it (overwrite / compare / cancel), and
+  a download asks the same about a file changed locally. Compare opens the diff and overwrites
+  neither side. For a folder or a sync in one direction, such files are listed in the preview,
+  unchecked, even with "Transfer only". `downloadOnOpen` leaves a file with local changes alone.
+  The last sync's state is kept in the workspace and survives a restart of VS Code. A file that
+  was never synced has no such state: the newer version overwrites the older one, so its first
+  save uploads without asking. `conflictCheck: false` turns the check off, except in a sync in
+  both directions
+  ([D10](docs/decisions/d10-no-overwrite-without-a-question.md)).
 - **Sync in both directions:** only the side that changed is copied, and a file or folder
   deleted on one side is deleted on the other. A folder goes only once nothing is left in it,
   so one that still holds ignored files stays, with a warning in the log. A file changed on

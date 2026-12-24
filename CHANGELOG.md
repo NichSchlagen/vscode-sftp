@@ -9,6 +9,27 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Upgrading
+
+- `conflictCheck` is now on by default and covers every transfer in one direction, not only the
+  upload of a single file. A transfer that would overwrite a change the other side does not
+  have now asks first. For the old behaviour, set `"conflictCheck": false` in
+  `.vscode/sftp.json`.
+
+### Changed
+
+- Every transfer in one direction asks before it overwrites a change the other side does not
+  have (D10). A single file gets the question with *Compare*, now for downloads too. A folder
+  or a one-way sync lists such files in the preview, unchecked, even with *Transfer only*, and
+  *Upload here* and drag and drop ask before replacing a different file.
+- `downloadOnOpen` no longer replaces a file that has local changes. It says so in the status
+  bar and the log.
+
+### Fixed
+
+- A one-way sync with *Transfer only* no longer overwrites a newer file on the other side just
+  because its size differs.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

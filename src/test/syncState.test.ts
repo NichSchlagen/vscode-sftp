@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import type { Memento } from 'vscode';
-import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, planBoth, planDirs } from '../syncState';
+import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, overwritesChange, planBoth, planDirs } from '../syncState';
 
 const T = 1_700_000_000; // Basiszeit in Sekunden
 const lf = (entries: Record<string, [size: number, mtimeSec: number]>): LocalFiles =>
@@ -154,4 +154,25 @@ test('knownBelow lists only the files the state knows, and every folder down to 
   const b = base({ 'a/x.txt': [1, T, T], 'a/b/c/y.txt': [1, T, T], 'a/d/': [0, 0, 0], 'ab/z.txt': [1, T, T], 'a': [1, T, T] });
   assert.deepEqual(knownBelow(b, 'a'), { files: ['a/b/c/y.txt', 'a/x.txt'], dirs: ['a/b/c', 'a/b', 'a/d', 'a'] });
   assert.deepEqual(knownBelow(b, 'nothing'), { files: [], dirs: ['nothing'] });
+});
+
+test('overwritesChange: with a stored state, only a change on the side written to counts', () => {
+  const b = base({ f: [1, T, T + 500] });
+  // Changed here only: the server's higher time is its own from the last sync, not a change.
+  assert.equal(overwritesChange('f', 'remote', lf({ f: [2, T + 10] }), rf({ f: [1, T + 500] }), b), false);
+  assert.equal(overwritesChange('f', 'local', lf({ f: [2, T + 10] }), rf({ f: [1, T + 500] }), b), true);
+  // Changed there to an older time, as a restored backup has.
+  assert.equal(overwritesChange('f', 'remote', lf({ f: [2, T + 10] }), rf({ f: [3, T - 900] }), b), true);
+  // Changed on both sides, to the same thing.
+  assert.equal(overwritesChange('f', 'remote', lf({ f: [2, T + 10] }), rf({ f: [2, T + 10] }), b), false);
+});
+
+test('overwritesChange: never synced, only the newer file may overwrite the other', () => {
+  const none = new Map<string, BaseEntry>();
+  const at = (l: number, r: number) => [lf({ f: [1, l] }), rf({ f: [2, r] }), none] as const;
+  assert.equal(overwritesChange('f', 'remote', ...at(T + 9, T)), false);
+  assert.equal(overwritesChange('f', 'remote', ...at(T, T + 9)), true);
+  assert.equal(overwritesChange('f', 'local', ...at(T, T + 9)), false);
+  assert.equal(overwritesChange('f', 'local', ...at(T, T)), true);
+  assert.equal(overwritesChange('f', 'remote', lf({ f: [1, T] }), rf({}), none), false);
 });

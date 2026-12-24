@@ -10,7 +10,22 @@ import { tempNameFor } from './ignore';
 import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
-import { SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, localIsNewer, planBoth, planDirs, remoteIsNewer, sec } from './syncState';
+import {
+  LocalFiles,
+  RemoteFiles,
+  SyncState,
+  conflictWinner,
+  dirKey,
+  emptyAfter,
+  isSame,
+  knownBelow,
+  localIsNewer,
+  overwritesChange,
+  planBoth,
+  planDirs,
+  remoteIsNewer,
+  sec,
+} from './syncState';
 
 // What the stored state holds for a folder: only that it was there on both sides.
 const DIR_ENTRY = { l: 0, r: 0, s: 0 };
@@ -36,6 +51,8 @@ export class TransferService {
   readonly onDidChangeActivity = this._onDidChangeActivity.event;
   private readonly cancelSources = new Set<vscode.CancellationTokenSource>();
   private readonly pendingUploads = new Map<string, NodeJS.Timeout>();
+  /** Files an upload is writing in place, or broke off in: what differs there is our own half-written copy. */
+  private readonly unfinished = new Set<string>();
 
   constructor(
     private readonly pool: ConnectionPool,
@@ -254,10 +271,15 @@ export class TransferService {
     };
 
     if (!profile.config.useTempFile) {
+      const key = `${this.scope(profile)}|${rel}`;
+      if (rel !== undefined) {
+        this.unfinished.add(key);
+      }
       await ops.fastPut(sftp, localPath, remotePath);
       const timesSet = await ops.setTimes(sftp, remotePath, mtime);
       await this.ownership.apply(sftp, profile, remotePath);
       await remember(timesSet);
+      this.unfinished.delete(key);
       return;
     }
 
@@ -301,21 +323,151 @@ export class TransferService {
     this.syncState.set(this.scope(profile), rel, { l: sec(localStats.mtimeMs), r: stats.mtime, s: stats.size });
   }
 
+  private async statLocal(profile: Profile, rels: string[]): Promise<LocalFiles> {
+    const files: LocalFiles = new Map();
+    const limit = createLimiter(16);
+    await Promise.all(
+      rels.map((rel) =>
+        limit(async () => {
+          const stats = await fs.promises.stat(this.localAbs(profile, rel)).catch((err: NodeJS.ErrnoException) => {
+            if (err.code === 'ENOENT') return undefined;
+            throw err;
+          });
+          if (stats?.isFile()) {
+            files.set(rel, { size: stats.size, mtimeMs: stats.mtimeMs });
+          }
+        }),
+      ),
+    );
+    return files;
+  }
+
+  private async statRemote(
+    sftp: SFTPWrapper,
+    profile: Profile,
+    rels: string[],
+    token?: vscode.CancellationToken,
+  ): Promise<RemoteFiles> {
+    const files: RemoteFiles = new Map();
+    const limit = createLimiter(Math.max(profile.config.concurrency, 16));
+    await Promise.all(
+      rels.map((rel) =>
+        limit(async () => {
+          if (token) {
+            TransferService.checkCancelled(token);
+          }
+          const stats = await ops.exists(sftp, this.remoteAbs(profile, rel));
+          if (stats && !stats.isDirectory()) {
+            files.set(rel, { size: stats.size, mtime: stats.mtime });
+          }
+        }),
+      ),
+    );
+    return files;
+  }
+
+  /** overwritesChange() against the stored state, unless conflictCheck is off (D10). */
+  private overwrites(profile: Profile, to: 'local' | 'remote', rel: string, local: LocalFiles, remote: RemoteFiles): boolean {
+    const scope = this.scope(profile);
+    if (!profile.config.conflictCheck || (to === 'remote' && this.unfinished.has(`${scope}|${rel}`))) {
+      return false;
+    }
+    return overwritesChange(rel, to, local, remote, this.syncState.entries(scope));
+  }
+
+  /** For a single file: when the side about to be overwritten was changed, in seconds, or undefined if nothing is lost. */
+  private async changeAtRisk(
+    sftp: SFTPWrapper,
+    profile: Profile,
+    to: 'local' | 'remote',
+    rel: string,
+  ): Promise<number | undefined> {
+    if (!profile.config.conflictCheck) {
+      return undefined;
+    }
+    const [local, remote] = await Promise.all([this.statLocal(profile, [rel]), this.statRemote(sftp, profile, [rel])]);
+    if (!this.overwrites(profile, to, rel, local, remote)) {
+      return undefined;
+    }
+    return to === 'remote' ? remote.get(rel)!.mtime : sec(local.get(rel)!.mtimeMs);
+  }
+
+  /** Compare overwrites neither side: the diff shows both, and the next transfer asks again. */
+  private async askOverwrite(profile: Profile, rel: string, message: string): Promise<boolean> {
+    const overwriteLabel = vscode.l10n.t('Overwrite');
+    const compareLabel = vscode.l10n.t('Compare');
+    const choice = await vscode.window.showWarningMessage(message, { modal: true }, overwriteLabel, compareLabel);
+    if (choice === compareLabel) {
+      await vscode.commands.executeCommand('sftp.diff', vscode.Uri.file(this.localAbs(profile, rel)));
+    }
+    return choice === overwriteLabel;
+  }
+
   /**
-   * Konflikterkennung: liefert die aktuelle Remote-mtime, wenn die Datei seit
-   * dem letzten bekannten Abgleich fremdverändert wurde – sonst undefined.
-   * Ohne Basiswert (nie herunter-/hochgeladen) wird nicht gewarnt.
+   * What a transfer in one direction moves. The plan is shown if asked for, and always once a
+   * file would overwrite a change on the other side; such a file starts unchecked (D10).
    */
-  private async detectConflict(sftp: SFTPWrapper, profile: Profile, rel: string): Promise<number | undefined> {
-    const baseline = this.syncState.get(this.scope(profile), rel)?.r;
-    if (baseline === undefined) {
+  private async chooseOneWay(
+    profile: Profile,
+    title: string,
+    to: 'local' | 'remote',
+    rels: string[],
+    deletes: string[],
+    local: LocalFiles,
+    remote: RemoteFiles,
+    preview: boolean,
+  ): Promise<{ transfer: string[]; deletes: string[] } | undefined> {
+    const atRisk = new Set(rels.filter((rel) => this.overwrites(profile, to, rel, local, remote)));
+    const safe = rels.filter((rel) => !atRisk.has(rel)).sort();
+    if (!preview && atRisk.size === 0) {
+      return { transfer: safe, deletes };
+    }
+    const up = to === 'remote';
+    const picked = await this.presentPlan(
+      profile,
+      title,
+      [
+        {
+          icon: up ? 'cloud-upload' : 'cloud-download',
+          label: up ? vscode.l10n.t('upload') : vscode.l10n.t('download'),
+          items: safe,
+        },
+        {
+          icon: 'warning',
+          label: up
+            ? vscode.l10n.t('changed on the server – check to overwrite')
+            : vscode.l10n.t('changed locally – check to overwrite'),
+          items: [...atRisk].sort(),
+          preselect: false,
+        },
+        {
+          icon: 'trash',
+          label: up ? vscode.l10n.t('delete remote') : vscode.l10n.t('delete local'),
+          items: [...deletes].sort(),
+        },
+      ],
+      (rel) => TransferService.where(rel, local, remote),
+    );
+    if (!picked) {
       return undefined;
     }
-    const stats = await ops.exists(sftp, this.remoteAbs(profile, rel));
-    if (!stats || stats.isDirectory()) {
-      return undefined;
+    const overwrite = new Set(picked[1]);
+    for (const rel of atRisk) {
+      if (!overwrite.has(rel)) {
+        log.warn(vscode.l10n.t('Conflict skipped: {0}', rel));
+      }
     }
-    return stats.mtime > baseline + 1 ? stats.mtime : undefined;
+    return { transfer: [...picked[0], ...overwrite], deletes: picked[2] };
+  }
+
+  /** Files alike on both sides are remembered, so that a later change on either side is recognised. */
+  private rememberSame(profile: Profile, local: LocalFiles, remote: RemoteFiles): void {
+    for (const [rel, l] of local) {
+      const r = remote.get(rel);
+      if (r && isSame(l, r)) {
+        this.syncState.set(this.scope(profile), rel, { l: sec(l.mtimeMs), r: r.mtime, s: l.size });
+      }
+    }
   }
 
   /** Optionen für den Remote-Scan: parallel, abbrechbar, mit Fortschrittsanzeige. */
@@ -396,30 +548,16 @@ export class TransferService {
     }
     await this.run(vscode.l10n.t('Upload {0}', path.basename(localPath)), notify, async () => {
       const sftp = await this.pool.sftp(profile);
-      if (profile.config.conflictCheck) {
-        const conflictMtime = await this.detectConflict(sftp, profile, rel);
-        if (conflictMtime !== undefined) {
-          const when = new Date(conflictMtime * 1000).toLocaleString();
-          const overwriteLabel = vscode.l10n.t('Overwrite');
-          const compareLabel = vscode.l10n.t('Compare');
-          const choice = await vscode.window.showWarningMessage(
-            vscode.l10n.t(
-              'Conflict: "{0}" was changed on the server since the last sync ({1}). How to proceed?',
-              rel,
-              when,
-            ),
-            { modal: true },
-            overwriteLabel,
-            compareLabel,
-          );
-          if (choice === compareLabel) {
-            // Neither side is overwritten: the diff shows both, and the next save asks again.
-            await vscode.commands.executeCommand('sftp.diff', vscode.Uri.file(localPath));
-          }
-          if (choice !== overwriteLabel) {
-            log.info(vscode.l10n.t('Upload canceled (conflict): {0}', rel));
-            return;
-          }
+      const changedAt = await this.changeAtRisk(sftp, profile, 'remote', rel);
+      if (changedAt !== undefined) {
+        const message = vscode.l10n.t(
+          'Conflict: "{0}" has changes on the server that are not here (from {1}). How to proceed?',
+          rel,
+          new Date(changedAt * 1000).toLocaleString(),
+        );
+        if (!(await this.askOverwrite(profile, rel, message))) {
+          log.info(vscode.l10n.t('Upload canceled (conflict): {0}', rel));
+          return;
         }
       }
       await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, rel), localPath });
@@ -452,6 +590,27 @@ export class TransferService {
         );
         return;
       }
+      const changedAt = await this.changeAtRisk(sftp, profile, 'local', rel);
+      if (changedAt !== undefined) {
+        // downloadOnOpen: nobody asked for this download, so it gives way instead of asking.
+        const overwrite =
+          notify &&
+          (await this.askOverwrite(
+            profile,
+            rel,
+            vscode.l10n.t(
+              'Conflict: "{0}" has local changes that are not on the server (from {1}). How to proceed?',
+              rel,
+              new Date(changedAt * 1000).toLocaleString(),
+            ),
+          ));
+        if (!overwrite) {
+          const skipped = vscode.l10n.t('Not downloaded, it has local changes: {0}', rel);
+          log.warn(skipped);
+          vscode.window.setStatusBarMessage(`$(warning) ${skipped}`, 6000);
+          return;
+        }
+      }
       await this.getFile(sftp, profile, rel);
       log.info(vscode.l10n.t('Downloaded: {0} ← {1}', rel, profile.displayName));
       vscode.window.setStatusBarMessage(`$(cloud-download) ${vscode.l10n.t('{0} downloaded', rel)}`, 4000);
@@ -464,20 +623,29 @@ export class TransferService {
       void vscode.window.showWarningMessage(vscode.l10n.t('"{0}" is outside the SFTP context.', localDir));
       return;
     }
+    const title = vscode.l10n.t('Upload {0}', path.basename(localDir) || profile.displayName);
     await this.run(
-      vscode.l10n.t('Upload {0}', path.basename(localDir) || profile.displayName),
+      title,
       notify,
       async (progress, token) => {
         const sftp = await this.pool.sftp(profile);
-        await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, baseRel) });
         const { files, dirs } = await this.walkLocal(profile, localDir);
+        const rels = [...files.keys()];
+        const remote: RemoteFiles = profile.config.conflictCheck
+          ? await this.statRemote(sftp, profile, rels, token)
+          : new Map();
+        const chosen = await this.chooseOneWay(profile, title, 'remote', rels, [], files, remote, false);
+        if (!chosen) {
+          return;
+        }
+        await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, baseRel) });
         await this.ensureDir(sftp, profile, this.remoteAbs(profile, baseRel));
         for (const dir of [...dirs].sort()) {
           await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
         }
-        await this.uploadMany(sftp, profile, [...files.keys()], progress, token);
+        await this.uploadMany(sftp, profile, chosen.transfer, progress, token);
         log.info(
-          vscode.l10n.t('Folder uploaded: {0} ({1} files) → {2}', baseRel || '/', files.size, profile.displayName),
+          vscode.l10n.t('Folder uploaded: {0} ({1} files) → {2}', baseRel || '/', chosen.transfer.length, profile.displayName),
         );
         this.hooks.runDebounced(profile, 'afterUpload', { remotePath: this.remoteAbs(profile, baseRel) });
       },
@@ -485,8 +653,9 @@ export class TransferService {
   }
 
   async downloadDirRel(profile: Profile, baseRel: string, notify = true): Promise<void> {
+    const title = vscode.l10n.t('Download {0}', path.posix.basename(baseRel) || profile.displayName);
     await this.run(
-      vscode.l10n.t('Download {0}', path.posix.basename(baseRel) || profile.displayName),
+      title,
       notify,
       async (progress, token) => {
         const sftp = await this.pool.sftp(profile);
@@ -500,15 +669,23 @@ export class TransferService {
           },
           this.walkOptions(profile, progress, token),
         );
+        const remote: RemoteFiles = new Map(
+          [...walked.files].map(([rel, info]) => [baseRel ? `${baseRel}/${rel}` : rel, info]),
+        );
+        const rels = [...remote.keys()];
+        const local: LocalFiles = profile.config.conflictCheck ? await this.statLocal(profile, rels) : new Map();
+        const chosen = await this.chooseOneWay(profile, title, 'local', rels, [], local, remote, false);
+        if (!chosen) {
+          return;
+        }
         await fs.promises.mkdir(this.localAbs(profile, baseRel), { recursive: true });
         for (const dir of [...walked.dirs].sort()) {
           const rel = baseRel ? `${baseRel}/${dir}` : dir;
           await fs.promises.mkdir(this.localAbs(profile, rel), { recursive: true });
         }
-        const rels = [...walked.files.keys()].map((rel) => (baseRel ? `${baseRel}/${rel}` : rel));
-        await this.downloadMany(sftp, profile, rels, progress, token);
+        await this.downloadMany(sftp, profile, chosen.transfer, progress, token);
         log.info(
-          vscode.l10n.t('Folder downloaded: {0} ({1} files) ← {2}', baseRel || '/', rels.length, profile.displayName),
+          vscode.l10n.t('Folder downloaded: {0} ({1} files) ← {2}', baseRel || '/', chosen.transfer.length, profile.displayName),
         );
       },
     );
@@ -597,24 +774,25 @@ export class TransferService {
         ? [...remote.dirs].filter((d) => !local.dirs.has(d)).sort((a, b) => b.length - a.length)
         : [];
 
-      if (preview || mirror) {
-        const allDeletes = toDeleteFiles;
-        const picked = await this.presentPlan(
-          profile,
-          vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName),
-          [
-            { icon: 'cloud-upload', label: vscode.l10n.t('upload'), items: toUpload.sort() },
-            { icon: 'trash', label: vscode.l10n.t('delete remote'), items: [...toDeleteFiles].sort() },
-          ],
-          (rel) => TransferService.where(rel, local.files, remote.files),
-        );
-        if (!picked) {
-          return;
-        }
-        [toUpload, toDeleteFiles] = picked;
-        const chosen = new Set(toDeleteFiles);
-        obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosen.has(r)));
+      this.rememberSame(profile, local.files, remote.files);
+      const allDeletes = toDeleteFiles;
+      const chosen = await this.chooseOneWay(
+        profile,
+        vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName),
+        'remote',
+        toUpload,
+        allDeletes,
+        local.files,
+        remote.files,
+        preview || mirror,
+      );
+      if (!chosen) {
+        return;
       }
+      toUpload = chosen.transfer;
+      toDeleteFiles = chosen.deletes;
+      const chosenDeletes = new Set(toDeleteFiles);
+      obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosenDeletes.has(r)));
 
       if (toUpload.length > 0) {
         await this.hooks.run(profile, 'beforeUpload');
@@ -671,24 +849,25 @@ export class TransferService {
         ? [...local.dirs].filter((d) => !remote.dirs.has(d)).sort((a, b) => b.length - a.length)
         : [];
 
-      if (preview || mirror) {
-        const allDeletes = toDeleteFiles;
-        const picked = await this.presentPlan(
-          profile,
-          vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName),
-          [
-            { icon: 'cloud-download', label: vscode.l10n.t('download'), items: toDownload.sort() },
-            { icon: 'trash', label: vscode.l10n.t('delete local'), items: [...toDeleteFiles].sort() },
-          ],
-          (rel) => TransferService.where(rel, local.files, remote.files),
-        );
-        if (!picked) {
-          return;
-        }
-        [toDownload, toDeleteFiles] = picked;
-        const chosen = new Set(toDeleteFiles);
-        obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosen.has(r)));
+      this.rememberSame(profile, local.files, remote.files);
+      const allDeletes = toDeleteFiles;
+      const chosen = await this.chooseOneWay(
+        profile,
+        vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName),
+        'local',
+        toDownload,
+        allDeletes,
+        local.files,
+        remote.files,
+        preview || mirror,
+      );
+      if (!chosen) {
+        return;
       }
+      toDownload = chosen.transfer;
+      toDeleteFiles = chosen.deletes;
+      const chosenDeletes = new Set(toDeleteFiles);
+      obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosenDeletes.has(r)));
 
       for (const dir of [...remote.dirs].sort()) {
         await fs.promises.mkdir(this.localAbs(profile, dir), { recursive: true });
@@ -945,23 +1124,78 @@ export class TransferService {
     });
   }
 
+  /**
+   * For files put anywhere on the server: asks once about all that would overwrite something.
+   * A project file at its own place (it gets its rel) is judged by the sync state, any other
+   * by whether a different file is there.
+   */
+  private async askReplace(
+    sftp: SFTPWrapper,
+    profile: Profile,
+    uploads: Array<{ abs: string; target: string }>,
+  ): Promise<Array<{ abs: string; target: string; rel?: string }> | undefined> {
+    const files = uploads.map((file) => ({
+      ...file,
+      rel: profile.localToRemote(file.abs) === file.target ? profile.relFromLocal(file.abs) : undefined,
+    }));
+    if (!profile.config.conflictCheck) {
+      return files;
+    }
+    const atRisk = new Set<string>();
+    const limit = createLimiter(Math.max(profile.config.concurrency, 16));
+    await Promise.all(
+      files.map(({ abs, target, rel }) =>
+        limit(async () => {
+          const r = await ops.exists(sftp, target);
+          if (!r || r.isDirectory()) {
+            return;
+          }
+          const l = await fs.promises.stat(abs);
+          const differs =
+            rel === undefined
+              ? !isSame(l, r)
+              : this.overwrites(profile, 'remote', rel, new Map([[rel, l]]), new Map([[rel, r]]));
+          if (differs) {
+            atRisk.add(target);
+          }
+        }),
+      ),
+    );
+    if (atRisk.size === 0) {
+      return files;
+    }
+    const overwriteLabel = vscode.l10n.t('Overwrite');
+    const skipLabel = vscode.l10n.t('Skip these');
+    const listed = [...atRisk].sort();
+    const choice = await vscode.window.showWarningMessage(
+      vscode.l10n.t('{0} file(s) on the server differ and would be overwritten.', atRisk.size),
+      { modal: true, detail: listed.slice(0, 20).join('\n') + (listed.length > 20 ? '\n…' : '') },
+      overwriteLabel,
+      ...(atRisk.size < files.length ? [skipLabel] : []),
+    );
+    if (choice === skipLabel) {
+      return files.filter((file) => !atRisk.has(file.target));
+    }
+    return choice === overwriteLabel ? files : undefined;
+  }
+
   /** Beliebige lokale Datei/Ordner in ein Remote-Verzeichnis laden (Drag & Drop, „Hierher hochladen“). */
   async uploadExternal(profile: Profile, localFsPath: string, remoteDir: string): Promise<void> {
     const name = path.basename(localFsPath);
     await this.run(vscode.l10n.t('Upload {0} → {1}', name, remoteDir), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
-      await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });
       const stats = await fs.promises.stat(localFsPath);
-      // A file of the project put at its own place is an ordinary upload, so the next sync knows it.
-      const ownRel = (abs: string, target: string): string | undefined =>
-        profile.localToRemote(abs) === target ? profile.relFromLocal(abs) : undefined;
       if (stats.isFile()) {
-        const target = path.posix.join(remoteDir, name);
-        await this.put(sftp, profile, localFsPath, target, ownRel(localFsPath, target));
+        const chosen = await this.askReplace(sftp, profile, [{ abs: localFsPath, target: path.posix.join(remoteDir, name) }]);
+        if (!chosen) {
+          return;
+        }
+        await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });
+        await this.put(sftp, profile, localFsPath, chosen[0].target, chosen[0].rel);
         return;
       }
       // Ordner rekursiv einsammeln
-      const files: Array<{ abs: string; rel: string }> = [];
+      const files: Array<{ abs: string; target: string }> = [];
       const visit = async (abs: string, relPrefix: string): Promise<void> => {
         for (const entry of await fs.promises.readdir(abs, { withFileTypes: true })) {
           const childAbs = path.join(abs, entry.name);
@@ -969,26 +1203,30 @@ export class TransferService {
           if (entry.isDirectory()) {
             await visit(childAbs, childRel);
           } else if (entry.isFile()) {
-            files.push({ abs: childAbs, rel: childRel });
+            files.push({ abs: childAbs, target: path.posix.join(remoteDir, name, childRel) });
           }
         }
       };
       await visit(localFsPath, '');
+      const chosen = await this.askReplace(sftp, profile, files);
+      if (!chosen) {
+        return;
+      }
+      await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });
       const limit = createLimiter(profile.config.concurrency);
-      const total = Math.max(files.length, 1);
+      const total = Math.max(chosen.length, 1);
       let done = 0;
       await Promise.all(
-        files.map((file) =>
+        chosen.map((file) =>
           limit(async () => {
             TransferService.checkCancelled(token);
-            const target = path.posix.join(remoteDir, name, file.rel);
-            await this.put(sftp, profile, file.abs, target, ownRel(file.abs, target));
+            await this.put(sftp, profile, file.abs, file.target, file.rel);
             done++;
-            progress?.report({ message: `${done}/${files.length} ${file.rel}`, increment: 100 / total });
+            progress?.report({ message: `${done}/${chosen.length} ${path.posix.relative(remoteDir, file.target)}`, increment: 100 / total });
           }),
         ),
       );
-      log.info(vscode.l10n.t('Uploaded: {0} ({1} files) → {2}', name, files.length, remoteDir));
+      log.info(vscode.l10n.t('Uploaded: {0} ({1} files) → {2}', name, chosen.length, remoteDir));
     });
   }
 }
