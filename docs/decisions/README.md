@@ -1,6 +1,6 @@
 # Decisions
 
-Every settled question about how SFTP Sync works, one record each. A record states the
+Every settled question about how Pendel works, one record each. A record states the
 decision, the reasoning behind it, and what it obliges the implementation to do. The point is
 that the next person does not re-litigate it from scratch.
 

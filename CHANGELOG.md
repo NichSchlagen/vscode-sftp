@@ -9,6 +9,12 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Changed
+
+- The extension is called *Pendel – SFTP Sync*, and is on the VS Code Marketplace under that
+  name. *SFTP Sync* was already taken there. Its id `NichSchlagen.sftp-sync`, its commands and
+  `.vscode/sftp.json` stay as they are, so an installed copy updates in place.
+
 ## [0.5.0] - 2026-12-24
 
 ### Upgrading

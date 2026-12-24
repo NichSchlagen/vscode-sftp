@@ -1,6 +1,6 @@
 # Security Policy
 
-SFTP Sync holds the keys to somebody's servers: it reads private keys and passwords, checks
+Pendel holds the keys to somebody's servers: it reads private keys and passwords, checks
 host keys, and runs commands over SSH, as root where `sudo` is set. A bug in it can reach
 every machine its user deploys to. Reports are welcome. I would rather hear about a problem
 than not.

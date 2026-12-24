@@ -1,8 +1,9 @@
 # Conventions
 
 A VS Code extension that uploads, downloads, syncs and edits files on a server over SFTP,
-configured by one `.vscode/sftp.json` per project. Its display name is *SFTP Sync*, its
-extension id `sftp-sync`, its command and setting prefix `sftp.`.
+configured by one `.vscode/sftp.json` per project. Its display name is *Pendel – SFTP Sync*
+(*Pendel* for short: it swings between the project and the server), its extension id
+`sftp-sync`, its command and setting prefix `sftp.`.
 
 Everything committed is in English: identifiers, comments, documentation, commit messages.
 What the user reads is in English and German, and always both

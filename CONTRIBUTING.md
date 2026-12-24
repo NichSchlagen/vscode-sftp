@@ -1,4 +1,4 @@
-# Contributing to SFTP Sync
+# Contributing to Pendel
 
 Thanks for considering it. This is a one-person side project, so a pull request may sit for
 a week or two before I get to it. That is not disinterest.

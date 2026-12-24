@@ -28,7 +28,7 @@ who started it.
 ## Where this applies
 
 Everywhere the project is: this repository, its issues and pull requests, its security
-advisories, its Marketplace page, and anywhere somebody is representing SFTP Sync. It does
+advisories, its Marketplace page, and anywhere somebody is representing Pendel. It does
 not extend to what people do elsewhere, with one exception: conduct outside the project that
 makes somebody unsafe inside it is the project's business.
 

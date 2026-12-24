@@ -1,5 +1,5 @@
 name: Bug report
-description: Something SFTP Sync does that it should not
+description: Something Pendel does that it should not
 labels: [bug]
 body:
   - type: markdown

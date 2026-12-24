@@ -34,7 +34,7 @@
   "command.sftp.openConfig": "Konfiguration öffnen",
   "command.sftpExplorer.openInWorkspace": "Als Arbeitsbereichsordner öffnen",
   "command.sftpExplorer.revealLocal": "Lokale Kopie im Explorer zeigen",
-  "walkthrough.title": "Erste Schritte mit SFTP Sync",
+  "walkthrough.title": "Erste Schritte mit Pendel",
   "walkthrough.description": "Verbinde einen Projektordner in unter einer Minute mit einem Server.",
   "walkthrough.createConfig.title": "Server verbinden",
   "walkthrough.createConfig.description": "Wähle einen Host aus deiner ~/.ssh/config oder starte mit einer Vorlage. Die Einstellungen liegen in .vscode/sftp.json.\n[Konfiguration erstellen](command:sftp.createConfig)",

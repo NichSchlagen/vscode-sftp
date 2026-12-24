@@ -1,6 +1,6 @@
 <div align="center">
 
-# SFTP Sync
+# Pendel
 
 **Upload, sync and edit files on your server over SFTP, from one small file per project.**
 
@@ -11,7 +11,7 @@
 
 ---
 
-SFTP Sync is a VS Code extension that connects a project to a server. A `.vscode/sftp.json`
+Pendel is a VS Code extension that connects a project to a server. A `.vscode/sftp.json`
 says where the files go; from then on a save uploads, a sync moves only what changed, and the
 server's files open in the editor like local ones. It is a side project, written by one
 person who wanted a sync that knows which side changed.

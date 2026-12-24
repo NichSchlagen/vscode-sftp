@@ -1,4 +1,4 @@
-# SFTP Sync build and development tasks.
+# Pendel build and development tasks.
 #
 # Run `make` or `make help` for the available targets. Every target is a thin
 # shell around npm, so `npm run …` keeps working for anyone who prefers it.
