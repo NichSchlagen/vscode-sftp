@@ -9,6 +9,8 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Upgrading
 
 - `"agent": "pageant"` no longer works: `ssh2` 2 removed its support for PuTTY's Pageant. It
@@ -20,7 +22,6 @@ configuration format may change in a minor release; such a change is listed unde
 
 - `ssh2` is updated from 1 to 2. Connections now offer the post-quantum key exchange
   `mlkem768x25519-sha256`, which OpenSSH 9.9 and later choose by default.
-
 - The README and this changelog are in English. The extension's interface is unchanged and
   still follows VS Code's display language, English or German.
 - A release is a GitHub release with the `.vsix` and its checksum attached, cut from a tag
@@ -173,7 +174,8 @@ configuration format may change in a minor release; such a change is listed unde
 - `owner` and `group` for uploaded files and created folders, by name or numeric ID,
   resolved with `id` and `getent`.
 
-[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.5.0
 [0.4.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.4.0
 [0.3.1]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.3.1
 [0.3.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.3.0
