@@ -1,0 +1,59 @@
+name: Bug report
+description: Something SFTP Sync does that it should not
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A vulnerability goes to [SECURITY.md](https://github.com/NichSchlagen/vscode-sftp/blob/main/SECURITY.md) instead, privately.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: How to reproduce it
+      description: >-
+        Your `.vscode/sftp.json` with the host, user and every secret replaced,
+        and the steps. Comments in it are fine.
+      render: jsonc
+    validations:
+      required: true
+
+  - type: textarea
+    id: log
+    attributes:
+      label: The log
+      description: >-
+        "SFTP: Show Log" opens it. The lines around the failure are worth more
+        than a description of them.
+      render: text
+
+  - type: textarea
+    id: version
+    attributes:
+      label: Versions
+      description: >-
+        The extension's version, VS Code's (Help → About), your operating
+        system, and the server's SSH daemon if you know it.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where it shows
+      options:
+        - Connecting or signing in
+        - Upload, download or upload on save
+        - Sync
+        - The remote explorer or editing a remote file
+        - The terminal
+        - Somewhere else
+    validations:
+      required: true
