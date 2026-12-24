@@ -40,7 +40,7 @@ export function buildSudoCommand(serverPath: string, user: string, withPassword:
     : `sudo -n ${targetUser}-- ${serverPath}`;
 }
 
-function execCapture(client: Client, command: string): Promise<{ code: number; stdout: string }> {
+function execCapture(client: Client, command: string, input?: string): Promise<{ code: number; stdout: string }> {
   return new Promise((resolve, reject) => {
     client.exec(command, { pty: false }, (err, stream) => {
       if (err) {
@@ -53,8 +53,21 @@ function execCapture(client: Client, command: string): Promise<{ code: number; s
       });
       stream.stderr.on('data', () => undefined);
       stream.on('close', (code: number) => resolve({ code: code ?? 0, stdout }));
+      if (input !== undefined) {
+        stream.end(input);
+      }
     });
   });
+}
+
+/**
+ * Whether sudo takes the password, asked on a channel of its own: on the SFTP channel a wrong
+ * one leaves sudo waiting for another try that never comes, and the connection hangs. Here
+ * stdin closes after the password, so sudo gives up at once.
+ */
+export async function sudoAccepts(client: Client, password: string): Promise<boolean> {
+  const { code } = await execCapture(client, "sudo -S -k -p '' -v", `${password}\n`);
+  return code === 0;
 }
 
 /** Ermittelt den Pfad des sftp-server-Programms (sshd_config bzw. übliche Orte). */

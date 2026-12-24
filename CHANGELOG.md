@@ -58,6 +58,11 @@ configuration format may change in a minor release; such a change is listed unde
 - The conflict question before an upload offers *Compare* instead of *Download first*.
   *Download first* wrote the server's version over the file just saved, so the local change was
   gone without a copy. *Compare* opens the diff and changes neither side.
+- A wrong sudo password no longer leaves the connection hanging until VS Code is restarted.
+  sudo waited for another try that never came, and every later transfer waited with it. The
+  password is now checked first, and a wrong one is asked for again. A wrong password, for the
+  login or for sudo, is also forgotten at once instead of being tried first on the next
+  connection.
 
 ### Security
 

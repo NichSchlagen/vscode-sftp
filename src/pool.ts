@@ -4,7 +4,7 @@ import type { Duplex } from 'stream';
 import { Client, ClientChannel, ConnectConfig, SFTPWrapper } from 'ssh2';
 import { HopConfig, Profile } from './config';
 import { Credentials } from './creds';
-import { buildSudoCommand, openSudoSftp, probeSftpServer, validateSftpServerPath } from './elevate';
+import { buildSudoCommand, openSudoSftp, probeSftpServer, sudoAccepts, validateSftpServerPath } from './elevate';
 import { makeHostVerifier } from './hostkeys';
 import { log } from './logger';
 import { shQuote } from './shell';
@@ -168,10 +168,12 @@ export class ConnectionPool {
     } catch (err) {
       jumpClients.forEach((c) => c.end());
       const message = err instanceof Error ? err.message : String(err);
-      if (attempt === 0 && passwordAuth && /authentication/i.test(message)) {
-        log.warn(vscode.l10n.t('Login failed for {0}, asking for the password again.', profile.displayName));
-        this.creds.invalidate(profile);
-        return this.connect(profile, attempt + 1, onDrop);
+      if (passwordAuth && /authentication/i.test(message)) {
+        this.creds.invalidate(profile); // a wrong one kept would be tried again first next time
+        if (attempt === 0) {
+          log.warn(vscode.l10n.t('Login failed for {0}, asking for the password again.', profile.displayName));
+          return this.connect(profile, attempt + 1, onDrop);
+        }
       }
       throw err;
     }
@@ -293,6 +295,9 @@ export class ConnectionPool {
     const command = buildSudoCommand(serverPath, sudo.user, needPassword);
     log.info(vscode.l10n.t('Elevating: {0}', command));
     try {
+      if (password !== undefined && !(await sudoAccepts(client, password))) {
+        throw new Error(vscode.l10n.t('sudo did not accept the password'));
+      }
       const sftp = await openSudoSftp(client, command, password);
       if (prompted && password !== undefined) {
         void this.creds.offerStoreSudo(profile, password);
@@ -300,9 +305,11 @@ export class ConnectionPool {
       return sftp;
     } catch (err) {
       const base = err instanceof Error ? err.message : String(err);
+      if (needPassword) {
+        this.creds.invalidateSudo(profile); // a wrong one kept would be tried again first next time
+      }
       if (needPassword && attempt === 0) {
         log.warn(vscode.l10n.t('sudo elevation failed ({0}), asking for the password again.', profile.displayName));
-        this.creds.invalidateSudo(profile);
         return this.openElevatedSftp(client, profile, attempt + 1);
       }
       const hint = needPassword

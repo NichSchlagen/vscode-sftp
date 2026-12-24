@@ -220,5 +220,6 @@
   "delete remote (deleted locally)": "remote löschen (lokal gelöscht)",
   "delete local (deleted on server)": "lokal löschen (auf dem Server gelöscht)",
   "Conflict skipped: {0}": "Konflikt übersprungen: {0}",
-  "Permissions not kept: {0}": "Zugriffsrechte nicht übernommen: {0}"
+  "Permissions not kept: {0}": "Zugriffsrechte nicht übernommen: {0}",
+  "sudo did not accept the password": "sudo hat das Passwort nicht angenommen"
 }
