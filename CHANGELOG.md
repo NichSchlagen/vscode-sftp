@@ -51,6 +51,8 @@ configuration format may change in a minor release; such a change is listed unde
 - With `useTempFile`, saving a file opened from the server (`sftp://`) also goes through a
   temporary file. It was written in place, so a connection lost while saving left a
   half-written file on the server.
+- A jump host's `passphrase` is used for its own key. The passphrase of the target server was
+  used instead, so a key on a jump host with a passphrase of its own could not log in.
 
 ### Security
 

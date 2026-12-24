@@ -243,7 +243,7 @@ export class ConnectionPool {
     if (hop.privateKeyPath) {
       cfg.privateKey = await fs.promises.readFile(hop.privateKeyPath);
       if (hop.passphrase) {
-        cfg.passphrase = await this.creds.getPassphrase(profile);
+        cfg.passphrase = await this.creds.getPassphrase(profile, hop);
       }
     } else if (hop.agent) {
       cfg.agent = hop.agent;

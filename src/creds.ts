@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { Profile } from './config';
+import { HopConfig, Profile } from './config';
 import { resolveSecret, isSecretSource } from './secretSource';
 
 const SECRET_INDEX_KEY = 'sftp.secretKeys';
@@ -116,19 +116,22 @@ export class Credentials {
     void this.context.secrets.delete(key);
   }
 
-  async getPassphrase(profile: Profile): Promise<string | undefined> {
-    if (typeof profile.config.passphrase === 'string') {
-      return isSecretSource(profile.config.passphrase)
-        ? resolveSecret(profile.config.passphrase)
-        : profile.config.passphrase;
+  /** The passphrase of the profile's key, or of a jump host's key when hop is given. */
+  async getPassphrase(profile: Profile, hop?: HopConfig): Promise<string | undefined> {
+    const value = hop ? hop.passphrase : profile.config.passphrase;
+    if (typeof value === 'string') {
+      return isSecretSource(value) ? resolveSecret(value) : value;
     }
-    const key = `${this.key(profile)}:passphrase`;
+    const key = `${this.key(profile)}:passphrase${hop ? `:${hop.username}@${hop.host}:${hop.port}` : ''}`;
     const cached = this.cache.get(key);
     if (cached !== undefined) {
       return cached;
     }
     const entered = await vscode.window.showInputBox({
-      prompt: vscode.l10n.t('Passphrase for the private key ({0})', profile.displayName),
+      prompt: vscode.l10n.t(
+        'Passphrase for the private key ({0})',
+        hop ? vscode.l10n.t('{0} (jump host)', hop.host) : profile.displayName,
+      ),
       password: true,
       ignoreFocusOut: true,
     });
