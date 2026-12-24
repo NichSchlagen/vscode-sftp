@@ -1,7 +1,7 @@
 name: Release
 
 # A tag is the trigger, so cutting a release is `git tag -s v0.5.0 && git push
-# --tags` and nothing else.
+# origin v0.5.0` and nothing else.
 on:
   push:
     tags: ["v*"]
@@ -78,3 +78,34 @@ jobs:
             --notes-file notes.md \
             --verify-tag \
             dist/*
+
+  # The Marketplace trusts this workflow through Trusted Publishing: the job proves
+  # who it is with a GitHub OIDC token, so no Marketplace token is stored anywhere.
+  # A job of its own, so a Marketplace failure leaves the GitHub release standing
+  # and can be re-run alone. It publishes the very file the release holds.
+  marketplace:
+    name: Marketplace
+    needs: vsix
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Take the package from the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --dir dist
+          cd dist && sha256sum --check checksums.txt
+
+      - name: Publish
+        run: npx vsce publish --oidc --packagePath dist/*.vsix

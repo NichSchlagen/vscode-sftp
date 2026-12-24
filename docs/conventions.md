@@ -44,7 +44,7 @@ Settled, and re-opened only by a reason that has not already been weighed below.
 | Ignore patterns | `minimatch`, with gitignore-style negation on top (`src/ignore.ts`) |
 | Translations | `package.nls*.json` for the manifest, `vscode.l10n` for runtime strings |
 | Tests | `node:test`, against modules that do not import `vscode` at runtime |
-| Delivery | A `.vsix` built by `vsce`, attached to a GitHub release |
+| Delivery | A `.vsix` built by `vsce`, attached to a GitHub release and published from there to the VS Code Marketplace ([D9](decisions/d09-marketplace-through-trusted-publishing.md)) |
 | Licence | MIT ([D1](decisions/d01-mit.md)) |
 
 No runtime dependency is added for something a few lines do.
