@@ -11,7 +11,8 @@ configuration format may change in a minor release; such a change is listed unde
 
 ### Changed
 
-- This changelog is in English.
+- The README and this changelog are in English. The extension's interface is unchanged and
+  still follows VS Code's display language, English or German.
 - A release is a GitHub release with the `.vsix` and its checksum attached, cut from a tag
   `vX.Y.Z`.
 

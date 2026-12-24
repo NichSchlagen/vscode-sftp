@@ -1,87 +1,135 @@
-# SFTP Sync für VS Code
+<div align="center">
 
-Eine vollwertige SFTP-Erweiterung: Dateien hochladen, herunterladen und synchronisieren – konfiguriert über eine `sftp.json` im jeweiligen Projekt. Mit Upload-on-Save, Remote-Explorer in der Seitenleiste, direktem Bearbeiten von Remote-Dateien, Diff gegen den Server, Datei-Watcher, mehreren Profilen und sicherer Passwort-Speicherung.
+# SFTP Sync
 
-## Features
+**Upload, sync and edit files on your server over SFTP, from one small file per project.**
 
-- **Projektbezogene Konfiguration** über `.vscode/sftp.json` (mit JSON-Schema → IntelliSense und Validierung direkt beim Tippen)
-- **Upload bei Speichern** (`uploadOnSave`) – entprellt und still im Hintergrund
-- **Download beim Öffnen** (`downloadOnOpen`) – holt automatisch die neuere Remote-Version
-- **Sync in drei Richtungen**: Lokal → Remote, Remote → Lokal, beide Richtungen (mit Konflikterkennung und Weitergabe von Löschungen) – wahlweise als *Spiegeln* inkl. Löschen verwaister Dateien
-- **Remote-Explorer** in der Activity Bar: durchsuchen, öffnen, umbenennen, löschen, neue Dateien/Ordner, chmod, Pfad kopieren – inkl. **Drag & Drop** lokaler Dateien in den Baum
-- **SSH-Terminal** im Remote-Verzeichnis – über dieselbe Verbindung, auch via Jump-Host
-- **Remote-Dateien direkt bearbeiten**: Dateien aus dem Explorer öffnen und speichern (über ein `sftp://`-Dateisystem, ohne temporäre Dateien)
-- **Diff gegen Remote**: aktive Datei mit der Server-Version vergleichen
-- **Datei-Watcher**: überträgt auch außerhalb von VS Code erzeugte Änderungen (z. B. Build-Ausgaben) automatisch
-- **Mehrere Profile**: alternative Umgebungen (`profiles`, z. B. dev/prod) oder mehrere gleichzeitig aktive Zuordnungen (Array-Konfiguration), auch in Multi-Root-Workspaces
-- **Authentifizierung**: Passwort (sichere Abfrage + optionale Ablage im VS-Code-Schlüsselspeicher), privater Schlüssel mit Passphrase, SSH-Agent, Keyboard-Interactive (2FA)
-- **Robuste Verbindungen**: Verbindungs-Pool mit Keepalive und automatischem Wiederaufbau, parallele Übertragungen mit einstellbarer Parallelität, Fortschrittsanzeige mit Abbrechen
-- **Statusleiste** mit Aktivitätsanzeige und Schnellmenü, ausführliches Log im Output-Panel
+[![CI](https://github.com/NichSchlagen/vscode-sftp/actions/workflows/ci.yml/badge.svg)](https://github.com/NichSchlagen/vscode-sftp/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Schnellstart
+</div>
 
-1. Befehl **„SFTP: Konfiguration erstellen (sftp.json)“** ausführen (Strg+Shift+P).
-2. Host, Benutzer und `remotePath` eintragen – fertig:
+---
+
+SFTP Sync is a VS Code extension that connects a project to a server. A `.vscode/sftp.json`
+says where the files go; from then on a save uploads, a sync moves only what changed, and the
+server's files open in the editor like local ones. It is a side project, written by one
+person who wanted a sync that knows which side changed.
+
+The interface is in English and German and follows VS Code's display language. Versions are
+semantic, and the [changelog](CHANGELOG.md) says what each release moved.
+
+## What it does
+
+**A sync that remembers.** For every file, the extension keeps what both sides looked like
+after the last transfer. A sync in both directions therefore copies only the side that
+actually changed, carries a deletion across, and shows a file changed on both sides as a
+conflict, unchecked, with a diff a click away, rather than letting the newer one win
+([D5](docs/decisions/d05-sync-remembers-the-last-agreed-state.md)).
+
+**Nothing is lost without being shown.** Deletions and conflicts are always previewed. The
+preview is a list you can check and uncheck file by file, diff or open from, before anything
+moves. Host keys are checked against `known_hosts`, and a changed one is a warning.
+
+**The server as a place to work.** Browse it in the remote explorer, open and save files
+directly through `sftp://` with no temporary copies, diff the active file against the
+server, open an SSH terminal in the remote folder. All of it rides on one pooled connection
+per profile, through jump hosts and `sudo` alike.
+
+Also here: upload on save, download on open, a file watcher for build output; profiles
+(dev, prod) and several mappings at once, multi-root included; password, key, agent and
+keyboard-interactive authentication, with secrets from `SecretStorage`, the environment or a
+command such as the 1Password CLI; `~/.ssh/config` hosts; atomic upload; `owner` and `group`;
+elevation through `sudo`; remote hooks after an upload or a sync.
+
+## What it does not do
+
+**It does not speak FTP.** Not plain FTP, not FTPS: SFTP over SSH only, by design
+([D3](docs/decisions/d03-sftp-only.md)).
+
+Everything else it does not do yet is on the scope fence in
+[docs/conventions.md](docs/conventions.md#scope-fence).
+
+## Getting started
+
+### Install
+
+From a release: download the `.vsix` from the
+[releases page](https://github.com/NichSchlagen/vscode-sftp/releases), then *Extensions →
+… → Install from VSIX…* in VS Code.
+
+From source: see [Building](#building).
+
+### First configuration
+
+1. Run **SFTP: Create Configuration (sftp.json)** (Ctrl+Shift+P). It offers the hosts in your
+   `~/.ssh/config` and asks for the remote path.
+2. Or write `.vscode/sftp.json` yourself:
 
 ```jsonc
 {
-  "name": "Mein Server",
+  "name": "My server",
   "host": "example.com",
   "port": 22,
-  "username": "benutzer",
+  "username": "deploy",
   "remotePath": "/var/www/html",
   "uploadOnSave": true,
   "ignore": [".git", ".vscode", "node_modules"]
 }
 ```
 
-Das Passwort wird beim ersten Verbinden abgefragt und kann auf Wunsch sicher im Schlüsselspeicher von VS Code abgelegt werden. Kommentare und hängende Kommas sind in der `sftp.json` erlaubt.
+The password is asked for on the first connection and can be kept in VS Code's secret
+storage. Comments and trailing commas are allowed, and the JSON schema gives completion and
+validation as you type.
 
-> **Sicherheit:** Die Datei `.vscode/sftp.json` wird niemals mit hochgeladen. Klartext-Passwörter in der Konfiguration sind möglich, aber nicht empfohlen – Schlüssel, Agent oder die Abfrage sind die bessere Wahl.
+> **Security:** `.vscode/sftp.json` is never uploaded. A plaintext password in it works but is
+> the worst option: a key, an agent, the prompt or a secret source are all better.
 
-## Alle Konfigurationsoptionen
+## Configuration
 
-| Option | Typ | Standard | Beschreibung |
+| Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `name` | string | Host | Anzeigename des Profils |
-| `host` | string | – | Hostname oder IP (Pflicht) |
-| `port` | number | `22` | SSH-Port |
-| `username` | string | – | Benutzername (Pflicht) |
-| `password` | string \| null | Abfrage | Passwort; weglassen → sichere Abfrage |
-| `privateKeyPath` | string | – | Pfad zum privaten Schlüssel, `~` wird expandiert |
-| `passphrase` | string \| true | – | Passphrase; `true` → Abfrage beim Verbinden |
-| `agent` | string \| true | – | SSH-Agent; `true` → Systemstandard, oder Socket-Pfad/`"$SSH_AUTH_SOCK"` |
-| `interactiveAuth` | boolean | `true` | Keyboard-Interactive (z. B. 2FA) erlauben |
-| `remotePath` | string | – | Absoluter Zielpfad auf dem Server (Pflicht) |
-| `context` | string | Projektwurzel | Lokales Unterverzeichnis, das auf `remotePath` abgebildet wird |
-| `owner` | string \| number | – | Besitzer für hochgeladene Dateien/Ordner (Name oder UID) |
-| `group` | string \| number | – | Gruppe für hochgeladene Dateien/Ordner (Name oder GID) |
-| `sudo` | boolean \| object | – | Nach Login per sudo auf root (o. a.) hochstufen – siehe unten |
-| `useTempFile` | boolean | `false` | Erst in Temp-Datei laden, dann atomar umbenennen (siehe unten) |
-| `hostKeyChecking` | string | `ask` | Host-Key gegen known_hosts prüfen: `ask`/`accept-new`/`strict`/`off` |
-| `knownHostsFile` | string | `~/.ssh/known_hosts` | Abweichende known_hosts-Datei |
-| `hop` | object \| array | – | Jump-Host(s)/Bastion (siehe unten) |
-| `sshConfigHost` | string | – | Alias aus `~/.ssh/config` als Vorgaben übernehmen |
-| `hooks` | object | – | Remote-Befehle zu Ereignissen (`beforeUpload`/`afterUpload`/`afterSync`) |
-| `conflictCheck` | boolean | `false` | Vor Einzel-Upload auf fremde Remote-Änderung prüfen |
-| `confirmSync` | boolean | `false` | Vor jedem Sync eine Vorschau (Dry-Run) bestätigen |
-| `uploadOnSave` | boolean | `false` | Beim Speichern automatisch hochladen |
-| `downloadOnOpen` | boolean | `false` | Beim Öffnen neuere Remote-Version holen |
-| `ignore` | string[] | `[".git", ".vscode", ".DS_Store"]` | Glob-Muster (gitignore-ähnlich, inkl. `!`-Negation), die übersprungen werden – siehe unten |
+| `name` | string | host | Display name of the profile |
+| `host` | string | – | Host name or IP (required) |
+| `port` | number | `22` | SSH port |
+| `username` | string | – | User name (required) |
+| `password` | string \| null | prompt | Password; leave it out to be asked |
+| `privateKeyPath` | string | – | Path to the private key, `~` is expanded |
+| `passphrase` | string \| true | – | Passphrase; `true` asks when connecting |
+| `agent` | string \| true | – | SSH agent; `true` for the system default, or a socket path / `"$SSH_AUTH_SOCK"` |
+| `interactiveAuth` | boolean | `true` | Allow keyboard-interactive authentication (e.g. 2FA) |
+| `remotePath` | string | – | Absolute target path on the server (required) |
+| `context` | string | project root | Local subfolder mapped to `remotePath` |
+| `owner` | string \| number | – | Owner for uploaded files and folders (name or UID) |
+| `group` | string \| number | – | Group for uploaded files and folders (name or GID) |
+| `sudo` | boolean \| object | – | Elevate to root (or another user) after signing in, see below |
+| `useTempFile` | boolean | `false` | Upload to a temporary file, then rename atomically, see below |
+| `hostKeyChecking` | string | `ask` | Check the host key against known_hosts: `ask` / `accept-new` / `strict` / `off` |
+| `knownHostsFile` | string | `~/.ssh/known_hosts` | A different known_hosts file |
+| `hop` | object \| array | – | Jump host(s), see below |
+| `sshConfigHost` | string | – | Take defaults from this `~/.ssh/config` alias |
+| `hooks` | object | – | Remote commands on events (`beforeUpload` / `afterUpload` / `afterSync`) |
+| `conflictCheck` | boolean | `false` | Before a single upload, check for a change on the server since the last sync |
+| `confirmSync` | boolean | `false` | Preview every sync before it runs |
+| `uploadOnSave` | boolean | `false` | Upload on save |
+| `downloadOnOpen` | boolean | `false` | Fetch a newer remote version on open |
+| `ignore` | string[] | `[".git", ".vscode", ".DS_Store"]` | gitignore-style patterns to skip, `!` negation included, see below |
 | `watcher` | object | – | `{ "files": "dist/**", "autoUpload": true, "autoDelete": false }` |
-| `concurrency` | number | `4` | Parallele Dateiübertragungen |
-| `connectTimeout` | number | `10000` | Verbindungs-Timeout (ms) |
-| `keepaliveInterval` | number | `15000` | Keepalive-Intervall (ms) |
+| `concurrency` | number | `4` | Parallel file transfers |
+| `connectTimeout` | number | `10000` | Connection timeout (ms) |
+| `keepaliveInterval` | number | `15000` | Keepalive interval (ms) |
 
-### Ignore-Muster
+### Ignore patterns
 
-Die `ignore`-Liste arbeitet gitignore-ähnlich:
+The `ignore` list works like `.gitignore`:
 
-- `**`-Globs, z. B. `**/*.log` oder `**/node_modules/**`
-- Muster ohne `/` (z. B. `.DS_Store`, `*.tmp`) gelten in jeder Verzeichnistiefe
-- Führendes `/` verankert das Muster am Projektstamm (z. B. `/build`)
-- `!muster` nimmt zuvor ignorierte Pfade wieder auf – die letzte passende Regel gewinnt
-- Trifft ein Muster ein Verzeichnis, ist auch dessen gesamter Inhalt ignoriert; unterhalb eines ignorierten Verzeichnisses ist keine Wiederaufnahme per `!` möglich. Um einzelne Dateien in einem Ordner zu behalten, den Ordnerinhalt mit `ordner/**` ignorieren (nicht `ordner`).
+- `**` globs, such as `**/*.log` or `**/node_modules/**`
+- A pattern without `/` (`.DS_Store`, `*.tmp`) applies at any depth
+- A leading `/` anchors the pattern at the project root (`/build`)
+- `!pattern` takes back a path an earlier pattern ignored; the last matching rule wins
+- A pattern that matches a folder ignores everything in it, and nothing below an ignored
+  folder can be taken back with `!`. To keep single files of a folder, ignore its contents
+  with `folder/**`, not `folder`.
 
 ```jsonc
 "ignore": [
@@ -89,18 +137,14 @@ Die `ignore`-Liste arbeitet gitignore-ähnlich:
   "**/.DS_Store",
   "**/node_modules/**",
   "**/*.log",
-  "**/*.tmp",
   "cache/**",
-  "!cache/cache-cleanup.php", // diese Datei trotzdem übertragen
-  "avim/files/**",
-  "!avim/files/.gitkeep",
-  "scripts/**"
+  "!cache/cache-cleanup.php" // transferred anyway
 ]
 ```
 
-Die Datei `.vscode/sftp.json` wird unabhängig davon immer ignoriert.
+`.vscode/sftp.json` is always ignored, whatever the list says.
 
-### Mehrere Profile (dev/prod)
+### Profiles (dev / prod)
 
 ```jsonc
 {
@@ -115,9 +159,10 @@ Die Datei `.vscode/sftp.json` wird unabhängig davon immer ignoriert.
 }
 ```
 
-Gemeinsame Einstellungen stehen auf der obersten Ebene, Profile überschreiben sie. Wechsel per **„SFTP: Profil wechseln“**.
+Shared settings go at the top level, and a profile overrides them. **SFTP: Switch Profile**
+changes the active one.
 
-### Mehrere gleichzeitige Zuordnungen
+### Several mappings at once
 
 ```jsonc
 [
@@ -126,35 +171,7 @@ Gemeinsame Einstellungen stehen auf der obersten Ebene, Profile überschreiben s
 ]
 ```
 
-## Befehle (Auswahl)
-
-| Befehl | Wirkung |
-| --- | --- |
-| SFTP: Konfiguration erstellen | Legt `.vscode/sftp.json` an und öffnet sie |
-| SFTP: Verbindung testen | Baut die Verbindung auf und prüft `remotePath` |
-| SFTP: Datei/Ordner hochladen bzw. herunterladen | Auch per Rechtsklick im Explorer/Editor |
-| SFTP: Sync Lokal → Remote / Remote → Lokal / Beide Richtungen | Wahlweise „Nur übertragen“ oder „Spiegeln“ |
-| SFTP: SSH-Terminal öffnen | Login-Shell im `remotePath` bzw. im gewählten Explorer-Ordner |
-| SFTP: Mit Remote vergleichen (Diff) | Öffnet die Diff-Ansicht Remote ↔ Lokal |
-| SFTP: Remote-Gegenstück löschen | Löscht die Server-Version einer lokalen Datei |
-| SFTP: Profil wechseln | Aktives Profil (bei `profiles`) umschalten |
-| SFTP: Upload bei Speichern ein-/ausschalten | Sitzungsweiter Schalter |
-| SFTP: Übertragungen abbrechen / Verbindungen trennen / Log anzeigen | Verwaltung |
-| SFTP: Gespeicherte Passwörter löschen | Leert den Schlüsselspeicher der Erweiterung |
-
-Ein Klick auf **SFTP** in der Statusleiste öffnet das Schnellmenü mit den wichtigsten Aktionen.
-
-## Entwicklung & Installation
-
-```bash
-npm install
-npm run compile     # TypeScript → out/
-npm test            # Unit-Tests (Ignore-Muster, Sync-Planung)
-# In VS Code: F5 startet einen Extension-Development-Host
-npm run package     # baut eine .vsix (installierbar über „Aus VSIX installieren…“)
-```
-
-### Besitzer und Gruppe setzen (`owner`/`group`)
+### Owner and group (`owner` / `group`)
 
 ```jsonc
 {
@@ -166,11 +183,18 @@ npm run package     # baut eine .vsix (installierbar über „Aus VSIX installie
 }
 ```
 
-Nach jedem Upload und für jeden neu angelegten Ordner führt die Erweiterung ein `chown` aus. Namen werden einmalig pro Verbindung über den Server aufgelöst (`id -u` bzw. `getent group`) – das erfordert, dass der SSH-Zugang Befehle ausführen darf. Auf reinen SFTP-Servern (z. B. chrooted `internal-sftp`) stattdessen numerische IDs verwenden: `"owner": 33, "group": 33`. Beachte: Besitzer ändern erlaubt der Server in der Regel nur `root`; schlägt das `chown` fehl, läuft die Übertragung trotzdem durch und es erscheint einmalig eine Warnung.
+After every upload and for every folder it creates, the extension runs `chown`. Names are
+resolved once per connection on the server (`id -u`, `getent group`), which needs an account
+that may run commands. On an SFTP-only server (a chrooted `internal-sftp`), use numeric IDs:
+`"owner": 33, "group": 33`. Changing the owner is usually something only root may do; if the
+`chown` fails, the transfer still completes and a warning appears once.
 
-### Nach Login auf root hochstufen (`sudo`)
+### Elevating to root after signing in (`sudo`)
 
-Viele Server verbieten den direkten Root-Login (`PermitRootLogin no`). Du meldest dich als normaler Benutzer an und lässt die Erweiterung anschließend per `sudo` hochstufen – danach laufen **alle** SFTP-Operationen (Upload, Download, `mkdir`, `chown`, Löschen, Umbenennen, Remote-Bearbeiten) mit Root-Rechten.
+Many servers forbid a root login (`PermitRootLogin no`). Sign in as a normal user and let the
+extension elevate through `sudo`; from then on **every** SFTP operation runs as root: upload,
+download, `mkdir`, `chown`, delete, rename and editing a remote file
+([D6](docs/decisions/d06-root-through-sudo-sftp-server.md)).
 
 ```jsonc
 {
@@ -182,22 +206,30 @@ Viele Server verbieten den direkten Root-Login (`PermitRootLogin no`). Du meldes
 }
 ```
 
-- `"sudo": true` – Hochstufung auf **root** ohne Passwort. Setzt voraus, dass der Benutzer in der `sudoers` als `NOPASSWD` für den `sftp-server` freigeschaltet ist.
-- `"sudo": { "password": true }` – fragt das **sudo-Passwort** beim Verbinden ab (optional sicher im Schlüsselspeicher ablegbar).
-- `"sudo": { "user": "www-data" }` – auf einen **anderen Benutzer** statt root hochstufen.
-- `"sudo": { "sftpServerPath": "/usr/lib/openssh/sftp-server" }` – falls die automatische Erkennung des `sftp-server`-Programms fehlschlägt.
+- `"sudo": true` elevates to **root** without a password. The user needs a `NOPASSWD` entry
+  for `sftp-server` in `sudoers`.
+- `"sudo": { "password": true }` asks for the **sudo password** when connecting, and can keep
+  it in secret storage.
+- `"sudo": { "user": "www-data" }` elevates to **another user** instead of root.
+- `"sudo": { "sftpServerPath": "/usr/lib/openssh/sftp-server" }` if finding `sftp-server`
+  automatically fails.
 
-**So funktioniert es:** Nach der Anmeldung startet die Erweiterung über die SSH-Verbindung `sudo … sftp-server` und spricht das SFTP-Protokoll über diesen erhöhten Kanal. Der Pfad zum `sftp-server` wird aus der `sshd_config` bzw. den üblichen Installationsorten ermittelt.
+**How it works:** after signing in, the extension starts `sudo … sftp-server` over the SSH
+connection and speaks SFTP over that elevated channel. The path to `sftp-server` is read from
+`sshd_config` or found in the usual places.
 
-**Voraussetzungen:** Der SSH-Zugang muss Befehle ausführen dürfen (also **kein** reines/chrooted `internal-sftp`), und der Benutzer muss `sudo` für den `sftp-server` verwenden dürfen. Beispiel für einen NOPASSWD-Eintrag in `/etc/sudoers.d/deploy`:
+**What it needs:** an account that may run commands (so **not** an SFTP-only `internal-sftp`
+account), allowed to run `sftp-server` through `sudo`. A `NOPASSWD` entry in
+`/etc/sudoers.d/deploy`:
 
 ```
 deploy ALL=(root) NOPASSWD: /usr/lib/openssh/sftp-server
 ```
 
-> Mit aktivem `sudo` kannst du zusätzlich `owner`/`group` sinnvoll nutzen – das `chown` gelingt dann, weil die Übertragung als root läuft.
+> With `sudo`, `owner` and `group` become useful too: the `chown` succeeds because the
+> transfer runs as root.
 
-### Atomarer Upload (`useTempFile`)
+### Atomic upload (`useTempFile`)
 
 ```jsonc
 {
@@ -208,25 +240,34 @@ deploy ALL=(root) NOPASSWD: /usr/lib/openssh/sftp-server
 }
 ```
 
-Mit `useTempFile` wird jede Datei zuerst in eine versteckte temporäre Datei **im selben Zielverzeichnis** geladen (z. B. `.index.php.a1b2c3.tmp`), erhalten Zeitstempel und Besitzer, und erst dann **atomar** auf den endgültigen Namen umbenannt. Vorteile:
+With `useTempFile`, every file is first uploaded to a hidden temporary file **in the same
+folder** (`.index.php.a1b2c3.tmp`), gets its time stamps and owner, and is then renamed to
+its final name **atomically**:
 
-- Ein laufender Dienst (Webserver, Import-Watcher …) sieht **nie** eine halb geschriebene Datei – entweder die alte oder die vollständige neue Version.
-- Bricht der Upload ab, bleibt das **Original unversehrt**; die Temp-Datei wird aufgeräumt.
+- A running service (a web server, an import watcher) **never** sees a half-written file:
+  either the old version or the complete new one.
+- If the upload is cancelled, the **original stays intact** and the temporary file is cleaned
+  up.
 
-Für das atomare Ersetzen wird bevorzugt die OpenSSH-Erweiterung `posix-rename@openssh.com` genutzt; unterstützt der Server sie nicht, wird das Ziel unmittelbar vor dem Umbenennen entfernt. Gilt für Upload, Sync, Upload-on-Save und den Watcher.
+The rename uses the OpenSSH extension `posix-rename@openssh.com` where the server has it;
+where it does not, the target is removed just before the rename. Applies to upload, sync,
+upload on save and the watcher.
 
-### Host-Key-Prüfung (known_hosts)
+### Host key checking (known_hosts)
 
-Standardmäßig (`hostKeyChecking: "ask"`) wird der Fingerprint des Servers gegen `~/.ssh/known_hosts` geprüft. Ist der Host unbekannt, fragt die Erweiterung mit dem **SHA256-Fingerprint** nach und speichert ihn auf Wunsch. **Ändert** sich ein bekannter Host-Key, wird eindringlich gewarnt (möglicher MITM-Angriff). Modi:
+By default (`hostKeyChecking: "ask"`) the server's key is checked against
+`~/.ssh/known_hosts`. For an unknown host, the extension shows the **SHA256 fingerprint** and
+asks whether to trust and save it. If a known host's key **changes**, it warns loudly: that
+is what a man-in-the-middle looks like. Modes:
 
-- `ask` (Standard) – bei Unbekannt/Änderung nachfragen.
-- `accept-new` – neue Hosts automatisch übernehmen, geänderte ablehnen.
-- `strict` – nur bereits bekannte Hosts zulassen.
-- `off` – keine Prüfung (nicht empfohlen).
+- `ask` (default): ask for an unknown or changed key.
+- `accept-new`: take new hosts automatically, refuse changed ones.
+- `strict`: allow only hosts already known.
+- `off`: no check (not recommended).
 
-### Jump-Host / Bastion (`hop`)
+### Jump host (`hop`)
 
-Verbindung über einen oder mehrere Sprungserver (z. B. in Firmennetzen):
+Connect through one or more jump hosts, as in many company networks:
 
 ```jsonc
 {
@@ -236,26 +277,30 @@ Verbindung über einen oder mehrere Sprungserver (z. B. in Firmennetzen):
 }
 ```
 
-Für eine Kette mehrerer Sprungserver ein Array angeben. Jump-Hosts sollten Schlüssel oder Agent verwenden. Die Verbindung wird per SSH-Port-Weiterleitung (`forwardOut`) durchgetunnelt.
+An array is a chain of jump hosts. Jump hosts should use a key or an agent. The connection
+is tunnelled with SSH port forwarding (`forwardOut`).
 
-### ~/.ssh/config übernehmen
-
-```jsonc
-{ "sshConfigHost": "meinserver", "remotePath": "/var/www/html" }
-```
-
-Übernimmt `HostName`, `User`, `Port`, `IdentityFile` und `ProxyJump` aus dem passenden `Host`-Block deiner `~/.ssh/config`. Werte in der `sftp.json` haben Vorrang. (Pragmatisch: keine `Include`/`Match`-Blöcke.)
-
-### Passwörter aus 1Password / Umgebung / Befehl
-
-Statt Klartext lässt sich jedes Passwort (auch `passphrase`, `sudo.password`) aus einer Quelle beziehen:
+### Taking a host from `~/.ssh/config`
 
 ```jsonc
-{ "password": "$DEPLOY_PW" }                                  // Umgebungsvariable
-{ "password": "cmd:op read op://Privat/Server/password" }     // 1Password-CLI (Befehls-stdout)
+{ "sshConfigHost": "myserver", "remotePath": "/var/www/html" }
 ```
 
-### Hooks: Remote-Befehle zu Ereignissen
+Takes `HostName`, `User`, `Port`, `IdentityFile` and `ProxyJump` from the matching `Host`
+block of your `~/.ssh/config`. Values in `sftp.json` win. `Include` and `Match` blocks are
+not read.
+
+### Secrets from 1Password, the environment or a command
+
+Instead of plaintext, any secret (`password`, `passphrase`, `sudo.password`) can name a
+source:
+
+```jsonc
+{ "password": "$DEPLOY_PW" }                                  // environment variable
+{ "password": "cmd:op read op://Private/Server/password" }    // 1Password CLI (the command's stdout)
+```
+
+### Hooks: remote commands on events
 
 ```jsonc
 {
@@ -268,17 +313,105 @@ Statt Klartext lässt sich jedes Passwort (auch `passphrase`, `sudo.password`) a
 }
 ```
 
-Ausführung über die SSH-Verbindung des Profils. Platzhalter: `${remotePath}`, `${remoteRoot}`, `${remoteDir}`, `${localPath}`, `${host}`. `afterUpload` wird kurz entprellt (keine Befehlsflut bei schnellen Speicher-Folgen). Bei aktivem `sudo` läuft der Hook als Login-Benutzer – für Root `sudo …` in den Befehl schreiben.
+Run over the profile's SSH connection. Placeholders: `${remotePath}`, `${remoteRoot}`,
+`${remoteDir}`, `${localPath}`, `${host}`. `afterUpload` is debounced briefly, so quick
+successive saves do not flood the server with commands. With `sudo` set, a hook runs as the
+login user: write `sudo …` into the command for root.
 
-### Sync-Vorschau & Konflikt-Schutz
+### Sync preview and conflict protection
 
-- **Vorschau (Dry-Run):** Beim Sync „Vorschau, dann übertragen“ wählen (oder `confirmSync: true`). Ein Bericht listet alle geplanten Uploads/Downloads/**Löschungen** auf, bevor etwas passiert; **Spiegeln** zeigt die Vorschau immer.
-- **Konflikt-Schutz (`conflictCheck: true`):** Wurde eine Datei auf dem Server seit dem letzten Abgleich verändert, fragt die Erweiterung vor dem Überschreiben nach (Überschreiben / Erst herunterladen / Abbrechen) – schützt die Änderungen anderer. Der Abgleichsstand wird im Workspace gespeichert und gilt auch nach einem Neustart von VS Code.
-- **Sync in beide Richtungen:** Die Erweiterung merkt sich je Datei den Stand des letzten Abgleichs. Dadurch wird nur die Seite übertragen, die sich tatsächlich geändert hat, und eine auf einer Seite gelöschte Datei wird auch auf der anderen gelöscht. Wurde eine Datei auf **beiden** Seiten geändert (oder auf einer geändert und auf der anderen gelöscht), erscheint sie als **Konflikt** – zunächst abgewählt; per Diff-Button prüfen, anhaken übernimmt die neuere bzw. verbliebene Version. Löschungen und Konflikte werden immer zur Bestätigung angezeigt. Für Dateien ohne bekannten Stand (z. B. vor dem ersten Sync) gilt weiterhin: neueste gewinnt, nichts wird gelöscht.
+- **Preview:** choose "Preview, then transfer" when syncing, or set `confirmSync: true`. Every
+  planned upload, download and **deletion** is listed before anything happens. **Mirror**
+  always shows the preview.
+- **Conflict protection (`conflictCheck: true`):** if a file changed on the server since the
+  last sync, the extension asks before overwriting it (overwrite / download first / cancel),
+  which protects other people's changes. The last sync's state is kept in the workspace and
+  survives a restart of VS Code.
+- **Sync in both directions:** only the side that changed is copied, and a file deleted on
+  one side is deleted on the other. A file changed on **both** sides, or changed on one and
+  deleted on the other, is a **conflict**: it starts unchecked; check it with the diff
+  button, and checking it takes the newer or the remaining version. Deletions and conflicts
+  are always shown for confirmation. A file with no known state, before its first sync, falls
+  back to newest wins, and nothing is deleted.
 
-## Hinweise
+## Commands
 
-- Zeitstempel werden nach Übertragungen angeglichen (mtime), damit Sync-Vergleiche zuverlässig funktionieren; eine Toleranz von 1 s gleicht die Sekunden-Auflösung von SFTP aus.
-- Symlinks werden beim Übertragen aufgelöst; zyklische Verweise werden durch eine Tiefenbegrenzung abgefangen.
-- Das SSH-Terminal läuft als Login-Benutzer, auch wenn `sudo` aktiv ist.
-- FTP (unverschlüsselt) wird bewusst nicht unterstützt – nur SFTP über SSH.
+| Command | What it does |
+| --- | --- |
+| SFTP: Create Configuration (sftp.json) | Creates `.vscode/sftp.json` and opens it |
+| SFTP: Test Connection | Connects and checks `remotePath` |
+| SFTP: Upload / Download File or Folder | Also from the context menu in the explorer and the editor |
+| SFTP: Sync: Local → Remote / Remote → Local / Both Directions | "Transfer only" or "Mirror" |
+| SFTP: Open SSH Terminal | Login shell in `remotePath` or the folder chosen in the explorer |
+| SFTP: Compare with Remote (Diff) | Opens the diff of the server's version against the local one |
+| SFTP: Delete Remote Counterpart | Deletes the server's version of a local file |
+| SFTP: Switch Profile | Changes the active profile (with `profiles`) |
+| SFTP: Toggle Upload on Save | For the session |
+| SFTP: Cancel Transfers / Disconnect / Show Log | Housekeeping |
+| SFTP: Clear Saved Passwords | Empties the extension's secret storage |
+
+**SFTP** in the status bar opens the quick menu with the most used actions. In the editor,
+Ctrl/⌘+Alt+U uploads and Ctrl/⌘+Alt+D compares with the server.
+
+## Notes
+
+- Time stamps are set after every transfer (mtime), so that a sync can compare them; one
+  second of tolerance makes up for SFTP's whole-second resolution.
+- Symlinks are followed when transferring; a cycle is stopped by a depth limit.
+- The SSH terminal runs as the login user, even with `sudo` set.
+
+## Building
+
+Needs Node 20 or newer.
+
+```console
+$ git clone https://github.com/NichSchlagen/vscode-sftp
+$ cd vscode-sftp
+$ make deps
+$ make package    # dist/sftp-sync-<version>.vsix
+```
+
+```console
+$ make check     # the gate: type-check, tests, package
+$ make watch     # recompile on every change; F5 in VS Code starts the extension
+$ make help      # all targets
+```
+
+## Documentation
+
+| Document | What it covers |
+| --- | --- |
+| [Conventions](docs/conventions.md) | Product thesis, architecture invariants, layout, scope fence |
+| [Decisions](docs/decisions/) | Every settled question, one record each, and the reasoning |
+| [Configuration schema](schemas/sftp.schema.json) | Every `sftp.json` option, as the editor checks it |
+| [Changelog](CHANGELOG.md) | What each release moved |
+
+## How this is written
+
+Parts of this repository were written with an AI assistant, and I would rather say so than
+let you work it out. Not all of it. The direction is mine, so is every call recorded in
+[docs/decisions/](docs/decisions/), and so is what goes in and what stays out. What I hand
+over is the writing: some of the code and much of the documentation are drafted by it. I read
+what comes back, and the checks are what keep it honest: a strict type-check, unit tests on
+the logic that decides what a sync does, and a package `vsce` has to accept, on every push.
+
+Two reasons. I am one person doing this in my spare time, and it saves an enormous amount of
+it. And it gets me to a working answer on things I would otherwise have spent a fortnight
+fighting through, which is time I would rather put into the parts that are actually hard to
+get right.
+
+That is settled, and not an invitation to argue about it. If it puts you off, fair enough,
+though the issue tracker is not the place to tell me. If the extension is useful to you
+anyway, you are very welcome here.
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are certified with a `Signed-off-by`
+line ([DCO](https://developercertificate.org/)); there is no CLA.
+
+Security issues: please follow [SECURITY.md](SECURITY.md) rather than opening a public issue.
+
+## License
+
+[MIT](LICENSE). Why not the AGPL of its sibling projects is in
+[D1](docs/decisions/d01-mit.md).
