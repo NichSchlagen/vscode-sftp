@@ -150,6 +150,10 @@ The `ignore` list works like `.gitignore`:
 ]
 ```
 
+The list applies to every upload, *Upload here* and drag and drop in the remote explorer
+included. There a file from outside the project is matched by the path it would get on the
+server.
+
 `.vscode/sftp.json` is always ignored, whatever the list says, and so are the hidden temporary
 files a transfer writes to (`.index.php.a1b2c3d4e5f6.tmp`).
 

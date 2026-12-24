@@ -1186,29 +1186,50 @@ export class TransferService {
       const sftp = await this.pool.sftp(profile);
       const stats = await fs.promises.stat(localFsPath);
       const files: Array<{ abs: string; target: string }> = [];
-      const visit = async (abs: string, relPrefix: string): Promise<void> => {
+      let configLeftOut = false;
+      let ignored = 0;
+      // The ignore list names project paths. A file from elsewhere is judged by the place it would get.
+      const relOf = (abs: string, target: string): string =>
+        profile.relFromLocal(abs) ?? profile.relFromRemote(target) ?? path.posix.basename(target);
+      const visit = async (abs: string, target: string, isDir: boolean): Promise<void> => {
+        if (!isDir) {
+          if (isConfigFile(abs)) {
+            configLeftOut = true;
+          } else if (profile.isIgnored(relOf(abs, target))) {
+            ignored++;
+          } else {
+            files.push({ abs, target });
+          }
+          return;
+        }
+        if (profile.shouldPruneDir(relOf(abs, target))) {
+          ignored++;
+          return;
+        }
         for (const entry of await fs.promises.readdir(abs, { withFileTypes: true })) {
-          const childAbs = path.join(abs, entry.name);
-          const childRel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
-          if (entry.isDirectory()) {
-            await visit(childAbs, childRel);
-          } else if (entry.isFile()) {
-            files.push({ abs: childAbs, target: path.posix.join(remoteDir, name, childRel) });
+          if (entry.isDirectory() || entry.isFile()) {
+            await visit(path.join(abs, entry.name), path.posix.join(target, entry.name), entry.isDirectory());
           }
         }
       };
-      if (stats.isFile()) {
-        files.push({ abs: localFsPath, target: path.posix.join(remoteDir, name) });
-      } else {
-        await visit(localFsPath, '');
-      }
-      const allowed = files.filter((file) => !isConfigFile(file.abs));
-      if (allowed.length < files.length) {
+      await visit(localFsPath, path.posix.join(remoteDir, name), stats.isDirectory());
+      if (configLeftOut) {
         void vscode.window.showWarningMessage(
           vscode.l10n.t('.vscode/sftp.json was left out: it can hold passwords and is never uploaded.'),
         );
       }
-      const chosen = await this.askReplace(sftp, profile, allowed);
+      if (ignored > 0) {
+        log.info(vscode.l10n.t('Skipped by the ignore list: {0} file(s) or folder(s) of {1}', ignored, name));
+        if (files.length === 0) {
+          void vscode.window.showWarningMessage(
+            vscode.l10n.t('Nothing uploaded: the ignore list in sftp.json skips "{0}".', name),
+          );
+        }
+      }
+      if (files.length === 0 && (configLeftOut || ignored > 0)) {
+        return;
+      }
+      const chosen = await this.askReplace(sftp, profile, files);
       if (!chosen || (chosen.length === 0 && files.length > 0)) {
         return;
       }

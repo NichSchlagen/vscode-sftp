@@ -29,6 +29,10 @@ configuration format may change in a minor release; such a change is listed unde
 
 - A one-way sync with *Transfer only* no longer overwrites a newer file on the other side just
   because its size differs.
+- *Upload here* and drag and drop in the remote explorer follow the `ignore` list, as every
+  other upload does. Dropping a project folder also uploaded `.git` and `node_modules`, and a
+  `.git` in a web root can give away the source. If the list skips everything that was
+  dropped, a message says so.
 
 ### Security
 

@@ -272,3 +272,30 @@ test('upload here never uploads .vscode/sftp.json, by folder or on its own', asy
   assert.equal(ui.asked.length, 3);
   assert.deepEqual(s.hooks, ['beforeUpload'], 'no hook where nothing is uploaded');
 });
+
+test('upload here follows the ignore list, by the path in the project or else by the place on the server', async (t) => {
+  const s = setup(t, { ignore: ['.git', '/build', 'logs/**', '!logs/keep.log'] });
+  for (const rel of ['a.txt', '.git/config', 'build/out.js', 'sub/build/out.js', 'logs/x.log', 'logs/keep.log']) {
+    s.here.write(rel, rel, T);
+  }
+  // Not in the project, so only the place on the server can match.
+  const outside = path.join(path.dirname(s.here.base), 'build');
+  fs.mkdirSync(outside);
+  fs.writeFileSync(path.join(outside, 'x.js'), 'x');
+
+  await s.service.uploadExternal(s.profile, s.here.base, s.server.base);
+  const uploaded = fs.readdirSync(s.server.base, { recursive: true, withFileTypes: true });
+  assert.deepEqual(
+    uploaded.filter((e) => e.isFile()).map((e) => path.relative(s.server.base, path.join(e.parentPath, e.name))).sort(),
+    ['here/a.txt', 'here/logs/keep.log', 'here/sub/build/out.js'],
+  );
+  assert.deepEqual(ui.asked, []);
+
+  s.hooks.length = 0;
+  await s.service.uploadExternal(s.profile, outside, s.server.base);
+  await s.service.uploadExternal(s.profile, s.at('.git/config'), s.server.base);
+  assert.equal(ui.asked.length, 2);
+  assert.match(ui.asked[0], /ignore list/);
+  assert.deepEqual(fs.readdirSync(s.server.base), ['here']);
+  assert.deepEqual(s.hooks, []);
+});
