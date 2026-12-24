@@ -197,7 +197,10 @@ export async function rmrf(sftp: SFTPWrapper, remotePath: string): Promise<void>
 
 /** Verzeichnisinhalt mit aufgelösten Symlink-Typen. */
 export async function listDir(sftp: SFTPWrapper, dir: string): Promise<RemoteEntry[]> {
-  const entries = await readdir(sftp, dir);
+  // A name is the server's word; one with a separator or ".." would put a download outside the project.
+  const entries = (await readdir(sftp, dir)).filter(
+    (entry) => entry.filename !== '.' && entry.filename !== '..' && !/[/\\]/.test(entry.filename),
+  );
   return Promise.all(
     entries.map(async (entry): Promise<RemoteEntry> => {
       const fullPath = path.posix.join(dir, entry.filename);
