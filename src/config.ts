@@ -378,6 +378,14 @@ export class Profile {
   }
 }
 
+/**
+ * The workspace folders on this machine. One opened from a server is left out: whoever controls the
+ * server could put an sftp.json there that runs commands here (`cmd:`) or uploads local files.
+ */
+export function localFolders(): vscode.WorkspaceFolder[] {
+  return (vscode.workspace.workspaceFolders ?? []).filter((folder) => folder.uri.scheme === 'file');
+}
+
 export class ConfigManager {
   private byFolder = new Map<string, Profile[]>();
   private profileChoices = new Map<string, string[]>();
@@ -433,7 +441,7 @@ export class ConfigManager {
     const profileChoices = new Map<string, string[]>();
     const usedIds = new Set<string>();
 
-    for (const folder of vscode.workspace.workspaceFolders ?? []) {
+    for (const folder of localFolders()) {
       const configUri = vscode.Uri.joinPath(folder.uri, CONFIG_PATH);
       let text: string;
       try {

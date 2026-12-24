@@ -1,6 +1,6 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { ConfigManager, Profile, CONFIG_PATH } from './config';
+import { ConfigManager, Profile, CONFIG_PATH, localFolders } from './config';
 import { Credentials } from './creds';
 import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
@@ -246,7 +246,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   // ---------- Konfiguration & Verbindung ----------
 
   register('sftp.createConfig', async () => {
-    const folders = vscode.workspace.workspaceFolders ?? [];
+    const folders = localFolders();
     if (folders.length === 0) {
       void vscode.window.showWarningMessage(vscode.l10n.t('Please open a folder first.'));
       return;

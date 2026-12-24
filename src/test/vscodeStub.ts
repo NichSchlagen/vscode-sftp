@@ -80,6 +80,8 @@ const vscode = {
   FileChangeType: { Changed: 1, Created: 2, Deleted: 3 },
   RelativePattern: class {},
   workspace: {
+    workspaceFolders: [] as unknown[],
+    fs: { readFile: async (uri: { text: string }) => new TextEncoder().encode(uri.text) },
     createFileSystemWatcher: () => ({
       onDidCreate: (fn: (uri: unknown) => void) => void watching.push(fn),
       onDidChange: () => undefined,
@@ -93,7 +95,7 @@ const vscode = {
   ThemeIcon: class {},
   ProgressLocation: { Notification: 15 },
   QuickPickItemKind: { Separator: -1 },
-  Uri: { file: (fsPath: string) => ({ scheme: 'file', fsPath }) },
+  Uri: { file: (fsPath: string) => ({ scheme: 'file', fsPath }), joinPath: (uri: unknown) => uri },
   l10n: {
     t: (text: string, ...args: unknown[]) => text.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)])),
   },

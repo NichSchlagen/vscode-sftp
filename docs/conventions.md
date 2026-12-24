@@ -59,7 +59,8 @@ These are not negotiable. A change that requires breaking one needs a discussion
    ([D4](decisions/d04-one-connection-per-profile.md),
    [D6](decisions/d06-root-through-sudo-sftp-server.md)).
 2. **`.vscode/sftp.json` never leaves the machine.** It is ignored by every transfer,
-   at any depth, whatever the `ignore` list says.
+   at any depth, whatever the `ignore` list says. Nor is one read from a server: a workspace
+   folder opened through `sftp://` has no configuration, because it could run commands here.
 3. **Secrets are never written to settings or files.** A password or passphrase comes from
    the configuration value, the session cache, VS Code's `SecretStorage` or a prompt, in that
    order (`src/creds.ts`). A configuration value may name a source (`$ENV`, `cmd:`) instead

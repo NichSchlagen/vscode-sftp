@@ -9,6 +9,18 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Upgrading
+
+- A `.vscode/sftp.json` that sits on a server and was used by opening its folder as a workspace
+  folder no longer has any effect. Put it into a folder on your machine.
+
+### Security
+
+- An `sftp.json` on the server is no longer read when a server folder is opened in the workspace
+  (*Open as Workspace Folder*). Whoever could write to that folder was able to run a command on your
+  machine through a `cmd:` password, or to have local files uploaded. Only folders on your
+  machine are configured now.
+
 ## [0.10.0] - 2026-12-24
 
 ### Added
