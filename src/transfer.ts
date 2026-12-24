@@ -6,6 +6,7 @@ import { Profile } from './config';
 import { ConnectionPool } from './pool';
 import { Backup, Backups } from './backup';
 import { OwnershipService } from './ownership';
+import { autoPaused, confirmGuarded } from './guard';
 import { HookRunner } from './hooks';
 import { isConfigFile, tempNameFor } from './ignore';
 import { createLimiter } from './limiter';
@@ -574,6 +575,9 @@ export class TransferService {
       log.info(vscode.l10n.t('Skipped (ignore): {0}', rel));
       return;
     }
+    if (!notify && (await autoPaused(profile, rel))) {
+      return;
+    }
     await this.run(vscode.l10n.t('Upload {0}', path.basename(localPath)), notify, async () => {
       const sftp = await this.pool.sftp(profile);
       const changedAt = await this.changeAtRisk(sftp, profile, 'remote', rel);
@@ -587,6 +591,9 @@ export class TransferService {
           log.info(vscode.l10n.t('Upload canceled (conflict): {0}', rel));
           return;
         }
+      }
+      if (notify && !(await confirmGuarded(profile, vscode.l10n.t('Upload {0}', rel)))) {
+        return;
       }
       if (!(await this.keep(sftp, profile, [rel], []))) {
         return;
@@ -667,6 +674,9 @@ export class TransferService {
           : new Map();
         const chosen = await this.chooseOneWay(profile, title, 'remote', rels, [], files, remote, false);
         if (!chosen) {
+          return;
+        }
+        if (!(await confirmGuarded(profile, title))) {
           return;
         }
         if (!(await this.keep(sftp, profile, chosen.transfer, [], progress, token))) {
@@ -797,6 +807,9 @@ export class TransferService {
       if (!sftp || !chosen || chosen.transfer.length === 0) {
         return;
       }
+      if (!(await confirmGuarded(profile, title))) {
+        return;
+      }
       if (!(await this.keep(sftp, profile, chosen.transfer, [], progress, token))) {
         return;
       }
@@ -817,6 +830,9 @@ export class TransferService {
     this.backups.inUse = backup.id;
     await this.run(vscode.l10n.t('Restore {0}', path.posix.basename(backup.path)), true, async (_progress, token) => {
       const sftp = await this.pool.sftp(profile);
+      if (!(await confirmGuarded(profile, vscode.l10n.t('Restore {0}', backup.path)))) {
+        return;
+      }
       const existing = await ops.exists(sftp, backup.path);
       if (!(await this.backups.keep(sftp, profile, [{ path: backup.path, reason: 'overwrite', always: true }], token))) {
         return;
@@ -891,13 +907,20 @@ export class TransferService {
       const chosenDeletes = new Set(toDeleteFiles);
       obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosenDeletes.has(r)));
 
+      const newDirs = [...local.dirs].filter((d) => !remote.dirs.has(d)).sort();
+      if (
+        toUpload.length + toDeleteFiles.length + obsoleteDirs.length + newDirs.length > 0 &&
+        !(await confirmGuarded(profile, vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName)))
+      ) {
+        return;
+      }
       if (!(await this.keep(sftp, profile, toUpload, toDeleteFiles, progress, token))) {
         return;
       }
       if (toUpload.length > 0) {
         await this.hooks.run(profile, 'beforeUpload');
       }
-      for (const dir of [...local.dirs].filter((d) => !remote.dirs.has(d)).sort()) {
+      for (const dir of newDirs) {
         await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
       }
       await this.uploadMany(sftp, profile, toUpload, progress, token);
@@ -1090,6 +1113,12 @@ export class TransferService {
       deleteRemote = deleteRemote.filter((r) => !isDir(r));
       deleteLocal = deleteLocal.filter((r) => !isDir(r));
 
+      if (
+        toUpload.length + deleteRemote.length + deleteRemoteDirs.length + dirPlan.createRemote.length > 0 &&
+        !(await confirmGuarded(profile, vscode.l10n.t('Sync: Both directions ({0})', profile.displayName)))
+      ) {
+        return;
+      }
       if (!(await this.keep(sftp, profile, toUpload, deleteRemote, progress, token))) {
         return;
       }
@@ -1199,6 +1228,9 @@ export class TransferService {
   async autoDeleteRemote(profile: Profile, localPath: string): Promise<void> {
     const rel = profile.relFromLocal(localPath);
     if (rel === undefined || rel === '') {
+      return;
+    }
+    if (await autoPaused(profile, rel)) {
       return;
     }
     const scope = this.scope(profile);

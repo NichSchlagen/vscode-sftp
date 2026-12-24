@@ -62,6 +62,9 @@ export interface ResolvedConfig {
   downloadOnOpen: boolean;
   conflictCheck: boolean;
   backup: boolean;
+  protected: boolean;
+  /** Branches uploads may come from; undefined: any. */
+  branches?: string[];
   confirmSync: boolean;
   ignore: string[];
   watcher?: WatcherConfig;
@@ -289,6 +292,9 @@ function resolveRaw(raw: RawConfig, errors: string[]): ResolvedConfig | undefine
     downloadOnOpen: raw.downloadOnOpen === true,
     conflictCheck: raw.conflictCheck !== false,
     backup: raw.backup !== false,
+    // Anything written there but false protects: a typo must not take the protection away.
+    protected: raw.protected !== undefined && raw.protected !== false,
+    branches: raw.branches === undefined ? undefined : (toStringList(raw.branches) ?? []),
     confirmSync: raw.confirmSync === true,
     ignore: Array.isArray(raw.ignore) ? raw.ignore.filter((p): p is string => typeof p === 'string') : DEFAULT_IGNORE,
     watcher,
@@ -408,7 +414,7 @@ export class ConfigManager {
   }
 
   effectiveUploadOnSave(profile: Profile): boolean {
-    return this.uploadOnSaveOverride.get(profile.id) ?? profile.config.uploadOnSave;
+    return !profile.config.protected && (this.uploadOnSaveOverride.get(profile.id) ?? profile.config.uploadOnSave);
   }
 
   /** Schaltet Upload-on-Save für die laufende Sitzung um; liefert den neuen Zustand. */

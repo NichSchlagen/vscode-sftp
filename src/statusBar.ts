@@ -52,7 +52,7 @@ export class StatusBar {
     const uploadOnSave = current ? configs.effectiveUploadOnSave(current) : false;
     const icon = activeTransfers > 0 ? '$(sync~spin)' : uploadOnSave ? '$(cloud-upload)' : '$(cloud)';
     const waiting = current ? this.pending.count(current) : 0;
-    const label = current?.displayName ?? 'SFTP';
+    const label = `${current?.config.protected ? '$(lock) ' : ''}${current?.displayName ?? 'SFTP'}`;
     this.item.text = activeTransfers > 0 ? `${icon} ${label} · ${activeTransfers}` : `${icon} ${label}${waiting > 0 ? ` · ↑${waiting}` : ''}`;
 
     const md = new vscode.MarkdownString(undefined, true);
@@ -62,11 +62,12 @@ export class StatusBar {
         ? vscode.l10n.t('Upload on Save: on')
         : vscode.l10n.t('Upload on Save: off');
       const elevated = profile.config.sudo ? vscode.l10n.t(', sudo→{0}', profile.config.sudo.user) : '';
+      const guarded = profile.config.protected ? `  \n$(lock) ${vscode.l10n.t('Protected: asks before every change')}` : '';
       const marker = profile === current ? '$(arrow-right) ' : '';
       const count = this.pending.count(profile);
       const unsent = count > 0 ? `  \n${vscode.l10n.t('{0} file(s) not uploaded yet', count)}` : '';
       md.appendMarkdown(
-        `${marker}**${profile.displayName}** — \`${profile.config.username}@${profile.config.host}:${profile.config.remotePath}\`  \n${save}${elevated}${unsent}\n\n`,
+        `${marker}**${profile.displayName}** — \`${profile.config.username}@${profile.config.host}:${profile.config.remotePath}\`  \n${save}${elevated}${guarded}${unsent}\n\n`,
       );
     }
     md.appendMarkdown('---\n\n');

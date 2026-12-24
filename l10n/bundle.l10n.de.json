@@ -252,5 +252,18 @@
   "deleted": "gelöscht",
   "overwritten": "überschrieben",
   "{0}: Backup ↔ Remote": "{0}: Sicherung ↔ Remote",
-  "Restore a backup": "Sicherung wiederherstellen"
+  "Restore a backup": "Sicherung wiederherstellen",
+  "\"{0}\" on {1} is a protected profile.": "\"{0}\" auf {1} ist ein geschütztes Profil.",
+  "You are on {0}, but \"{1}\" takes uploads from {2} only.": "Du bist auf {0}, aber \"{1}\" nimmt Uploads nur von {2} an.",
+  "no Git branch": "keinem Git-Branch",
+  "Not transferred automatically: {0}": "Nicht automatisch übertragen: {0}",
+  "Continue": "Fortfahren",
+  "Save {0}": "{0} speichern",
+  "Delete {0}": "{0} löschen",
+  "Rename {0}": "{0} umbenennen",
+  "Create {0}": "{0} anlegen",
+  "Change permissions of {0}": "Berechtigungen von {0} ändern",
+  "\"{0}\" is protected: nothing is uploaded on save.": "\"{0}\" ist geschützt: Beim Speichern wird nichts hochgeladen.",
+  "Upload to {0}": "Nach {0} hochladen",
+  "Protected: asks before every change": "Geschützt: fragt vor jeder Änderung"
 }

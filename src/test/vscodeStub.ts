@@ -70,7 +70,14 @@ function createQuickPick(): unknown {
 const watching: Array<(uri: unknown) => void> = [];
 ui.fileEvent = (fsPath) => watching.forEach((fn) => fn({ scheme: 'file', fsPath }));
 
+class FileSystemError extends Error {
+  static Unavailable = (message: string): FileSystemError => new FileSystemError(message);
+  static FileNotFound = (): FileSystemError => new FileSystemError('not found');
+}
+
 const vscode = {
+  FileSystemError,
+  FileChangeType: { Changed: 1, Created: 2, Deleted: 3 },
   RelativePattern: class {},
   workspace: {
     createFileSystemWatcher: () => ({
@@ -96,8 +103,8 @@ const vscode = {
     setStatusBarMessage: () => undefined,
     showInformationMessage: async () => undefined,
     showErrorMessage: async (message: string) => void ui.errors.push(message),
-    showWarningMessage: async (message: string) => {
-      ui.asked.push(message);
+    showWarningMessage: async (message: string, options?: { detail?: string }) => {
+      ui.asked.push(options?.detail ? `${message} ${options.detail}` : message);
       return ui.answer;
     },
     withProgress: (_: unknown, task: (progress: unknown, token: unknown) => unknown) =>

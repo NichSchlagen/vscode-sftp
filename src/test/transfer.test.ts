@@ -7,6 +7,8 @@ import * as path from 'node:path';
 import type { Memento, WorkspaceFolder } from 'vscode';
 import { Profile, ResolvedConfig } from '../config';
 import { Backup, Backups, expired } from '../backup';
+import { SftpFileSystemProvider } from '../fsProvider';
+import { currentBranch } from '../guard';
 import { PendingUploads } from '../pending';
 import { SyncState } from '../syncState';
 import { TransferService } from '../transfer';
@@ -478,4 +480,82 @@ test('backups go after 30 days, and the oldest first once they take too much roo
   const ids = (list: Backup[]): string[] => list.map((x) => x.id);
   assert.deepEqual(ids(expired([b('new', 1, 5), b('old', 31, 5)], 100 * day, 100)), ['old']);
   assert.deepEqual(ids(expired([b('c', 1, 40), b('a', 3, 40), b('b', 2, 40)], 100 * day, 80)), ['a']);
+});
+
+test('a file saved through sftp:// keeps the version it replaces, and a deletion does too', async (t) => {
+  const s = setup(t, { backup: true });
+  s.server.write('a.txt', 'v1', T);
+  const provider = new SftpFileSystemProvider(
+    { getProfile: () => s.profile } as never,
+    { sftp: async () => s.sftp } as never,
+    { apply: async () => undefined } as never,
+    s.backups,
+  );
+  s.sftp.writeFile = (at: string, data: Buffer, done: Done) => fs.writeFile(at, data, (err) => done(err));
+  const uri = { authority: 'p', path: path.join(s.server.base, 'a.txt') } as never;
+  await provider.writeFile(uri, Buffer.from('v2'), { create: true, overwrite: true });
+  assert.deepEqual(await kept(s), ['a.txt: v1']);
+  await provider.delete(uri, { recursive: true });
+  assert.deepEqual((await kept(s)).sort(), ['a.txt: v1', 'a.txt: v2']);
+});
+
+test('a protected profile uploads nothing by itself and asks once for what the user starts', async (t) => {
+  const s = setup(t, { protected: true });
+  s.here.write('a.txt', 'v1', T);
+  s.here.write('b.txt', 'v1', T);
+  s.server.write('keep.txt', 'x', T);
+  const there = (rel: string): boolean => fs.existsSync(path.join(s.server.base, rel));
+
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  await s.service.autoDeleteRemote(s.profile, s.at('keep.txt'));
+  assert.deepEqual(ui.asked, []);
+  assert.equal(there('a.txt'), false);
+  assert.equal(there('keep.txt'), true);
+
+  await s.service.uploadDir(s.profile, s.here.base);
+  assert.equal(ui.asked.length, 1);
+  assert.match(ui.asked[0], /protected/);
+  assert.equal(there('a.txt'), false);
+
+  ui.answer = 'Continue';
+  await s.service.syncBoth(s.profile, false);
+  assert.equal(ui.asked.length, 2);
+  assert.equal(there('a.txt') && there('b.txt'), true);
+  await s.service.syncBoth(s.profile, false);
+  assert.equal(ui.asked.length, 2, 'nothing to change, nothing to ask');
+});
+
+test('branches: only the ones listed upload by themselves; another, or none, asks', async (t) => {
+  const s = setup(t, { branches: ['main'] });
+  s.here.write('a.txt', 'v1', T);
+  const auto = async (): Promise<boolean> => {
+    await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+    return fs.existsSync(path.join(s.server.base, 'a.txt'));
+  };
+  assert.equal(await auto(), false, 'no repository');
+  s.here.write('.git/HEAD', 'ref: refs/heads/feature/x\n', T);
+  assert.equal(await auto(), false);
+  await s.service.uploadFile(s.profile, s.at('a.txt'));
+  assert.match(ui.asked[0], /"feature\/x".*"main"/);
+  s.here.write('.git/HEAD', 'ref: refs/heads/main\n', T);
+  assert.equal(await auto(), true);
+});
+
+test('currentBranch waits for a checkout to finish, and reads worktrees and a detached HEAD', async (t) => {
+  const s = setup(t);
+  s.here.write('.git/HEAD', 'ref: refs/heads/main\n', T);
+  s.here.write('.git/index.lock', '', T);
+  const during = currentBranch(s.here.base);
+  setTimeout(() => {
+    fs.rmSync(s.at('.git/index.lock'));
+    s.here.write('.git/HEAD', 'ref: refs/heads/feature\n', T);
+  }, 500);
+  assert.equal(await during, 'feature');
+
+  s.here.write('.git/worktrees/w/HEAD', 'ref: refs/heads/side\n', T);
+  s.here.write('w/.git', 'gitdir: ../.git/worktrees/w\n', T);
+  s.here.write('w/sub/x', '', T);
+  s.here.write('.git/HEAD', 'f1d536d0000000000000000000000000000000000\n', T);
+  assert.equal(await currentBranch(s.at('w/sub')), 'side');
+  assert.equal(await currentBranch(s.here.base), undefined);
 });

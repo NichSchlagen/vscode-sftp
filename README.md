@@ -120,6 +120,8 @@ validation as you type.
 | `hooks` | object | – | Remote commands on events (`beforeUpload` / `afterUpload` / `afterSync`) |
 | `conflictCheck` | boolean | `true` | Ask before a transfer overwrites a change the other side does not have, see below |
 | `backup` | boolean | `true` | Keep the server's version before it is overwritten or deleted, see below |
+| `protected` | boolean | `false` | No automatic uploads, and a question before every change, see below |
+| `branches` | string \| string[] | any | Git branches that uploads may come from, see below |
 | `confirmSync` | boolean | `false` | Preview every sync before it runs |
 | `uploadOnSave` | boolean | `false` | Upload on save |
 | `downloadOnOpen` | boolean | `false` | Fetch a newer remote version on open |
@@ -182,6 +184,27 @@ files a transfer writes to (`.index.php.a1b2c3d4e5f6.tmp`).
 
 Shared settings go at the top level, and a profile overrides them. **SFTP: Switch Profile**
 changes the active one.
+
+### Protected profiles (`protected` / `branches`)
+
+```jsonc
+"prod": {
+  "host": "prod.example.com",
+  "remotePath": "/var/www/html",
+  "protected": true,       // nothing automatic, and a question before every change
+  "branches": ["main"]     // the same on any other Git branch
+}
+```
+
+- **`protected`:** upload on save and the watcher transfer nothing. A changed file only gets its
+  `↑`. Whatever you start yourself, such as an upload, a sync or a deletion, asks once and names
+  the server. The status bar shows a lock.
+- **`branches`:** on a branch that is not listed, the profile behaves the same way. On a listed
+  one, uploads run as usual, unless it is `protected` too. Names are matched exactly. Without a
+  repository, or with no branch checked out, the profile stays guarded.
+
+The two work independently of each other, and downloads are never affected
+([D13](docs/decisions/d13-guarded-profiles.md)).
 
 ### Several mappings at once
 

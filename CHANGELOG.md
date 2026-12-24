@@ -16,6 +16,9 @@ configuration format may change in a minor release; such a change is listed unde
   server, and puts one back. If a version cannot be kept, nothing on the server is changed.
   They can hold what the server's files hold, passwords included; `"backup": false` turns them
   off.
+- A profile can be `"protected": true`: upload on save and the watcher transfer nothing, and
+  every change you start on the server asks first (D13). With `"branches": ["main"]` the same
+  applies on any other Git branch, a checkout picked up by the watcher included.
 
 ## [0.9.0] - 2026-12-24
 

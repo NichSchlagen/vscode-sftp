@@ -97,6 +97,7 @@ src/transfer.ts     Upload, download and the three sync directions
 src/syncState.ts    The last agreed state per file, and sync planning (D5)
 src/pending.ts      Marks files not uploaded yet, in the explorer and the status bar (D11)
 src/backup.ts       Server versions kept before they are overwritten or deleted (D12)
+src/guard.ts        Protected profiles and the branches they take uploads from (D13)
 src/ignore.ts       gitignore-style patterns with negation
 src/limiter.ts      Concurrency limit for parallel transfers
 src/ownership.ts    chown after upload, names resolved once per connection
@@ -128,7 +129,8 @@ authentication; jump hosts; host key checking against `known_hosts`; the `HostNa
 `Port`, `IdentityFile` and `ProxyJump` of a `~/.ssh/config` host; profiles and several
 mappings per workspace, multi-root included; upload on save, download on open, a file
 watcher; sync in three directions, mirroring, preview and conflict detection; a mark on files not
-uploaded yet; backups of what is replaced on the server; atomic upload;
+uploaded yet; backups of what is replaced on the server; protected
+profiles, by Git branch too; atomic upload;
 `owner` and `group`; elevation through `sudo`; remote hooks; the remote explorer, the
 `sftp://` file system, diff against the server, an SSH terminal.
 

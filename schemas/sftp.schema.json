@@ -168,6 +168,16 @@
           "default": true,
           "description": "Vor dem Überschreiben oder Löschen auf dem Server die alte Version auf diesen Rechner sichern, 30 Tage lang und höchstens 500 MB. Zurück kommt sie mit \"SFTP: Sicherung wiederherstellen\". Schlägt die Sicherung fehl, wird auf dem Server nichts geändert. false schaltet sie ab."
         },
+        "protected": {
+          "type": "boolean",
+          "default": false,
+          "description": "Schützt das Profil, z. B. für Produktion: Upload bei Speichern und Watcher übertragen nichts, und vor jeder selbst gestarteten Änderung am Server wird nachgefragt."
+        },
+        "branches": {
+          "type": ["string", "array"],
+          "items": { "type": "string" },
+          "description": "Git-Branches, von denen hochgeladen werden darf, z. B. [\"main\"]. Auf jedem anderen (oder ohne Branch) pausieren Upload bei Speichern und Watcher, und selbst gestartete Änderungen am Server fragen nach."
+        },
         "confirmSync": {
           "type": "boolean",
           "default": false,

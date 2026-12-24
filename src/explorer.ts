@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { ConfigManager, Profile } from './config';
 import { ConnectionPool } from './pool';
+import { confirmGuarded } from './guard';
 import { TransferService } from './transfer';
 import { showError } from './logger';
 import * as ops from './sftpOps';
@@ -146,6 +147,9 @@ export class RemoteExplorer
       return;
     }
     const targetDir = target.isDir ? target.path : path.posix.dirname(target.path);
+    if (!(await confirmGuarded(target.profile, vscode.l10n.t('Upload to {0}', targetDir)))) {
+      return;
+    }
     for (const uri of uris) {
       await this.transfer.uploadExternal(target.profile, uri.fsPath, targetDir);
     }

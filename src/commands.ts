@@ -8,6 +8,7 @@ import { TransferService } from './transfer';
 import { PendingUploads } from './pending';
 import { Backup, Backups } from './backup';
 import { RemoteExplorer, RemoteNode } from './explorer';
+import { confirmGuarded, guardReason } from './guard';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
 import { listSshConfigHosts } from './sshConfig';
@@ -349,6 +350,12 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     if (!profile) {
       return;
     }
+    if (profile.config.protected) {
+      void vscode.window.showInformationMessage(
+        vscode.l10n.t('"{0}" is protected: nothing is uploaded on save.', profile.displayName),
+      );
+      return;
+    }
     const enabled = configs.toggleUploadOnSave(profile);
     refreshStatus();
     void vscode.window.showInformationMessage(
@@ -406,7 +413,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     const deleteLabel = vscode.l10n.t('Delete');
     const choice = await vscode.window.showWarningMessage(
       vscode.l10n.t('Delete the remote counterpart of "{0}" on {1}?', rel, target.profile.config.host),
-      { modal: true },
+      { modal: true, detail: await guardReason(target.profile) },
       deleteLabel,
     );
     if (choice !== deleteLabel) {
@@ -619,6 +626,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const targetDir = arg.isDir ? arg.path : path.posix.dirname(arg.path);
+    if (!(await confirmGuarded(arg.profile, vscode.l10n.t('Upload to {0}', targetDir)))) {
+      return;
+    }
     for (const uri of uris) {
       await transfer.uploadExternal(arg.profile, uri.fsPath, targetDir);
     }
@@ -630,12 +640,14 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     if (nodes.length === 0) {
       return;
     }
+    const reasons = await Promise.all([...new Set(nodes.map((node) => node.profile))].map(guardReason));
+    const listed = nodes.length > 1 ? nodes.map((node) => node.path) : [];
     const deleteLabel = vscode.l10n.t('Delete');
     const choice = await vscode.window.showWarningMessage(
       nodes.length === 1
         ? vscode.l10n.t('Delete "{0}" on {1}?', nodes[0].path, nodes[0].profile.config.host)
         : vscode.l10n.t('Delete {0} items on the server?', nodes.length),
-      { modal: true, detail: nodes.length > 1 ? nodes.map((node) => node.path).join('\n') : undefined },
+      { modal: true, detail: [...reasons, ...listed].filter(Boolean).join('\n') || undefined },
       deleteLabel,
     );
     if (choice !== deleteLabel) {
@@ -670,6 +682,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     if (!newName || newName === arg.name) {
       return;
     }
+    if (!(await confirmGuarded(arg.profile, vscode.l10n.t('Rename {0}', arg.path)))) {
+      return;
+    }
     try {
       const sftp = await pool.sftp(arg.profile);
       await ops.rename(sftp, arg.path, path.posix.join(path.posix.dirname(arg.path), newName));
@@ -691,6 +706,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       return;
     }
     const remotePath = path.posix.join(arg.path, name);
+    if (!(await confirmGuarded(arg.profile, vscode.l10n.t('Create {0}', remotePath)))) {
+      return;
+    }
     try {
       const sftp = await pool.sftp(arg.profile);
       if (await ops.exists(sftp, remotePath)) {
@@ -717,6 +735,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     if (!name) {
       return;
     }
+    if (!(await confirmGuarded(arg.profile, vscode.l10n.t('Create {0}', path.posix.join(arg.path, name))))) {
+      return;
+    }
     try {
       const sftp = await pool.sftp(arg.profile);
       await ops.mkdirs(sftp, path.posix.join(arg.path, name), (created) =>
@@ -737,6 +758,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       validateInput: (value) => (/^[0-7]{3,4}$/.test(value) ? undefined : vscode.l10n.t('Please enter octal, e.g. 644.')),
     });
     if (!input) {
+      return;
+    }
+    if (!(await confirmGuarded(arg.profile, vscode.l10n.t('Change permissions of {0}', arg.path)))) {
       return;
     }
     try {
