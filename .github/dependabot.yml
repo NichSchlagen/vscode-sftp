@@ -1,0 +1,36 @@
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      # Routine bumps together; a major one gets its own pull request, so it
+      # can be reviewed on its merits.
+      dev:
+        dependency-type: development
+        update-types: [minor, patch]
+      runtime-patch:
+        dependency-type: production
+        update-types: [patch]
+    ignore:
+      # @types/vscode is the oldest VS Code the extension promises to run on,
+      # not a library to keep current: it moves with engines.vscode in
+      # package.json, by hand, or vsce refuses the package.
+      - dependency-name: "@types/vscode"
+      # @types/node follows the Node that ships inside that VS Code.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: "chore(ci)"
+    groups:
+      actions:
+        patterns: ["*"]
