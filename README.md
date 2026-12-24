@@ -119,6 +119,11 @@ validation as you type.
 | `connectTimeout` | number | `10000` | Connection timeout (ms) |
 | `keepaliveInterval` | number | `15000` | Keepalive interval (ms) |
 
+With `watcher.autoDelete`, a file deleted locally is deleted on the server too, without asking.
+For a deleted folder, only the files the extension has transferred go, and then the folders
+left empty. A file that only the server has, or one the `ignore` list skips, stays, and so
+does the folder holding it.
+
 ### Ignore patterns
 
 The `ignore` list works like `.gitignore`:

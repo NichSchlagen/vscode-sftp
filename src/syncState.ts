@@ -130,6 +130,23 @@ export function emptyAfter(dirs: string[], present: string[], chosen: Set<string
   return dirs.filter((dir) => !kept.some((rel) => rel.startsWith(dirKey(dir)))).sort(deepestFirst);
 }
 
+/**
+ * What the stored state knows below a folder: its files, and the folder with every folder
+ * between, deepest first. A file only the server has, or one the ignore list skips, is not in it.
+ */
+export function knownBelow(base: Map<string, BaseEntry>, dir: string): { files: string[]; dirs: string[] } {
+  const files: string[] = [];
+  const dirs = new Set([dir]);
+  for (const key of base.keys()) {
+    if (!key.startsWith(dirKey(dir))) continue;
+    if (!isDirKey(key)) files.push(key);
+    for (let at = key.lastIndexOf('/'); at > dir.length; at = key.lastIndexOf('/', at - 1)) {
+      dirs.add(key.slice(0, at));
+    }
+  }
+  return { files: files.sort(), dirs: [...dirs].sort(deepestFirst) };
+}
+
 /** Ausgewählter Konflikt: die vorhandene bzw. neuere Seite gewinnt. */
 export function conflictWinner(rel: string, local: LocalFiles, remote: RemoteFiles): 'upload' | 'download' {
   const l = local.get(rel);

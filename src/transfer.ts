@@ -10,7 +10,7 @@ import { tempNameFor } from './ignore';
 import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
-import { SyncState, conflictWinner, dirKey, emptyAfter, localIsNewer, planBoth, planDirs, remoteIsNewer, sec } from './syncState';
+import { SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, localIsNewer, planBoth, planDirs, remoteIsNewer, sec } from './syncState';
 
 // What the stored state holds for a folder: only that it was there on both sides.
 const DIR_ENTRY = { l: 0, r: 0, s: 0 };
@@ -877,23 +877,61 @@ export class TransferService {
     );
   }
 
-  async deleteRemoteForLocal(profile: Profile, localPath: string, notify = true): Promise<void> {
+  async deleteRemoteForLocal(profile: Profile, localPath: string): Promise<void> {
     const rel = profile.relFromLocal(localPath);
     if (rel === undefined || rel === '') {
       return;
     }
     const remotePath = this.remoteAbs(profile, rel);
-    await this.run(vscode.l10n.t('Deleting {0}', rel), notify, async () => {
+    await this.run(vscode.l10n.t('Deleting {0}', rel), true, async () => {
       const sftp = await this.pool.sftp(profile);
       const stats = await ops.exists(sftp, remotePath);
       if (!stats) {
-        if (notify) {
-          void vscode.window.showInformationMessage(vscode.l10n.t('Remote does not exist: {0}', remotePath));
-        }
+        void vscode.window.showInformationMessage(vscode.l10n.t('Remote does not exist: {0}', remotePath));
         return;
       }
       await ops.rmrf(sftp, remotePath);
       this.syncState.deleteTree(this.scope(profile), rel);
+      log.info(vscode.l10n.t('Remote deleted: {0} ({1})', remotePath, profile.displayName));
+    });
+  }
+
+  /**
+   * The watcher's autoDelete, with no one asked. Of a folder only the files the sync state
+   * knows go, never one only the server has or the ignore list skips; folders go once empty.
+   */
+  async autoDeleteRemote(profile: Profile, localPath: string): Promise<void> {
+    const rel = profile.relFromLocal(localPath);
+    if (rel === undefined || rel === '') {
+      return;
+    }
+    const scope = this.scope(profile);
+    const remotePath = this.remoteAbs(profile, rel);
+    await this.run(vscode.l10n.t('Deleting {0}', rel), false, async () => {
+      const sftp = await this.pool.sftp(profile);
+      const stats = await ops.lstat(sftp, remotePath).catch((err) => {
+        if (ops.isNotFound(err)) return undefined;
+        throw err;
+      });
+      if (!stats) {
+        return;
+      }
+      if (!stats.isDirectory()) {
+        await ops.unlink(sftp, remotePath);
+      } else {
+        const { files, dirs } = knownBelow(this.syncState.entries(scope), rel);
+        for (const file of files) {
+          await ops.unlink(sftp, this.remoteAbs(profile, file)).catch((err) => {
+            if (!ops.isNotFound(err)) throw err;
+          });
+        }
+        for (const dir of dirs) {
+          await ops.rmdir(sftp, this.remoteAbs(profile, dir)).catch((err) =>
+            log.warn(vscode.l10n.t('Directory not deleted: {0}', dir), err),
+          );
+        }
+      }
+      this.syncState.deleteTree(scope, rel);
       log.info(vscode.l10n.t('Remote deleted: {0} ({1})', remotePath, profile.displayName));
     });
   }

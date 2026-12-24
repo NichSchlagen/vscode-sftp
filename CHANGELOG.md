@@ -44,6 +44,10 @@ configuration format may change in a minor release; such a change is listed unde
   next sync could upload it over the complete copy on the server. A file is now downloaded to
   a hidden temporary file next to it and only then takes its name. Such temporary files are
   always ignored, so the watcher does not upload one while it is still being written.
+- `watcher.autoDelete` no longer deletes a whole folder on the server. A folder deleted
+  locally, even by a `git checkout`, took everything under it on the server, uploads and
+  ignored files included, without asking. Now only the files the extension has transferred
+  go, and then the folders left empty.
 
 ### Security
 

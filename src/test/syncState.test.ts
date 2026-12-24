@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import type { Memento } from 'vscode';
-import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, planBoth, planDirs } from '../syncState';
+import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, planBoth, planDirs } from '../syncState';
 
 const T = 1_700_000_000; // Basiszeit in Sekunden
 const lf = (entries: Record<string, [size: number, mtimeSec: number]>): LocalFiles =>
@@ -148,4 +148,10 @@ test('a folder is deleted only if nothing stays in it', () => {
   const chosen = new Set(['a/x', 'a/', 'b/', 'c/']);
   assert.deepEqual(emptyAfter(['a', 'b', 'c'], present, chosen), ['c']);
   assert.deepEqual(emptyAfter(['a', 'a/keep'], present, new Set([...chosen, 'a/keep/'])), ['a/keep', 'a']);
+});
+
+test('knownBelow lists only the files the state knows, and every folder down to them', () => {
+  const b = base({ 'a/x.txt': [1, T, T], 'a/b/c/y.txt': [1, T, T], 'a/d/': [0, 0, 0], 'ab/z.txt': [1, T, T], 'a': [1, T, T] });
+  assert.deepEqual(knownBelow(b, 'a'), { files: ['a/b/c/y.txt', 'a/x.txt'], dirs: ['a/b/c', 'a/b', 'a/d', 'a'] });
+  assert.deepEqual(knownBelow(b, 'nothing'), { files: [], dirs: ['nothing'] });
 });

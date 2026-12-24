@@ -361,7 +361,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     if (choice !== deleteLabel) {
       return;
     }
-    await transfer.deleteRemoteForLocal(target.profile, target.fsPath, true);
+    await transfer.deleteRemoteForLocal(target.profile, target.fsPath);
     explorer.refresh();
   });
 

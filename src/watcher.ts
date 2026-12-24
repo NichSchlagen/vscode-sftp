@@ -51,7 +51,7 @@ export class WatcherManager implements vscode.Disposable {
             if (rel === undefined || rel === '' || profile.isIgnored(rel)) {
               return;
             }
-            void this.transfer.deleteRemoteForLocal(profile, uri.fsPath, false);
+            void this.transfer.autoDeleteRemote(profile, uri.fsPath);
           }),
         );
       }
