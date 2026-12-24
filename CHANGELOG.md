@@ -9,6 +9,11 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Changed
+
+- With several profiles, commands apply to the one the open file belongs to instead of asking
+  every time. *Sync: Both Directions* still asks.
+
 ### Fixed
 
 - What a sync remembers now belongs to the folder instead of the workspace (D14). Before, a

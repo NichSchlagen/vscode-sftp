@@ -100,7 +100,15 @@ const vscode = {
     t: (text: string, ...args: unknown[]) => text.replace(/\{(\d+)\}/g, (_, i: string) => String(args[Number(i)])),
   },
   commands: { executeCommand: async (command: string) => void ui.commands.push(command) },
+  TreeItem: class {
+    constructor(
+      readonly label: string,
+      readonly collapsibleState = 0,
+    ) {}
+  },
+  TreeItemCollapsibleState: { None: 0, Collapsed: 1, Expanded: 2 },
   window: {
+    activeTextEditor: undefined as unknown,
     createQuickPick,
     setStatusBarMessage: () => undefined,
     showInformationMessage: async () => undefined,

@@ -98,6 +98,22 @@ async function offerCreateConfig(): Promise<void> {
   }
 }
 
+/** The profile the open file belongs to; undefined if it belongs to none, or to several alike. */
+export function profileOfEditor(configs: ConfigManager): Profile | undefined {
+  const uri = vscode.window.activeTextEditor?.document.uri;
+  if (uri?.scheme === 'sftp') {
+    return configs.getProfile(uri.authority);
+  }
+  const best = uri?.scheme === 'file' ? configs.bestProfileForLocal(uri.fsPath) : undefined;
+  return configs.profiles.some((profile) => profile !== best && profile.localRoot === best?.localRoot) ? undefined : best;
+}
+
+/** The profile a view's entry belongs to, else that of the open file, else the user is asked. */
+async function chooseProfile(configs: ConfigManager, arg: unknown, placeHolder: string): Promise<Profile | undefined> {
+  const profile = (arg as { profile?: unknown } | undefined)?.profile;
+  return profile instanceof Profile ? profile : (profileOfEditor(configs) ?? pickProfile(configs, placeHolder));
+}
+
 async function pickProfile(configs: ConfigManager, placeHolder: string): Promise<Profile | undefined> {
   const profiles = configs.profiles;
   if (profiles.length === 0) {
@@ -120,8 +136,9 @@ async function pickProfile(configs: ConfigManager, placeHolder: string): Promise
 
 async function resolveLocalTarget(
   configs: ConfigManager,
-  uri: vscode.Uri | undefined,
+  arg: unknown,
 ): Promise<{ profile: Profile; fsPath: string } | undefined> {
+  const uri = arg instanceof vscode.Uri ? arg : undefined;
   const target = uri ?? vscode.window.activeTextEditor?.document.uri;
   if (!target || target.scheme !== 'file') {
     void vscode.window.showWarningMessage(vscode.l10n.t('No local file selected.'));
@@ -187,7 +204,7 @@ interface SyncMode {
   preview: boolean;
 }
 
-async function pickSyncMode(profile: Profile): Promise<SyncMode | undefined> {
+async function pickSyncMode(profile: Profile, title: string): Promise<SyncMode | undefined> {
   const picked = await vscode.window.showQuickPick(
     [
       {
@@ -206,7 +223,7 @@ async function pickSyncMode(profile: Profile): Promise<SyncMode | undefined> {
         mode: { mirror: true, preview: true },
       },
     ],
-    { placeHolder: vscode.l10n.t('Choose sync mode') },
+    { title, placeHolder: vscode.l10n.t('Choose sync mode') },
   );
   if (!picked) {
     return undefined;
@@ -277,7 +294,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.testConnection', async (arg) => {
-    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile to test'));
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Choose profile to test'));
     if (!profile) {
       return;
     }
@@ -337,7 +354,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   register('sftp.showLog', () => log.show());
 
   register('sftp.openTerminal', async (arg) => {
-    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Choose profile'));
     if (!profile) {
       return;
     }
@@ -346,7 +363,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.toggleUploadOnSave', async (arg) => {
-    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Choose profile'));
     if (!profile) {
       return;
     }
@@ -368,7 +385,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   // ---------- Übertragungen (lokale Dateien/Ordner) ----------
 
   register('sftp.uploadFile', async (arg) => {
-    const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
+    const target = await resolveLocalTarget(configs, arg);
     if (!target) {
       return;
     }
@@ -381,7 +398,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.uploadFolder', async (arg) => {
-    const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
+    const target = await resolveLocalTarget(configs, arg);
     if (!target) {
       return;
     }
@@ -389,7 +406,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.downloadFile', async (arg) => {
-    const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
+    const target = await resolveLocalTarget(configs, arg);
     if (!target) {
       return;
     }
@@ -397,7 +414,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.downloadFolder', async (arg) => {
-    const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
+    const target = await resolveLocalTarget(configs, arg);
     if (!target) {
       return;
     }
@@ -405,7 +422,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.deleteRemote', async (arg) => {
-    const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
+    const target = await resolveLocalTarget(configs, arg);
     if (!target) {
       return;
     }
@@ -425,8 +442,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   // ---------- Sync ----------
 
-  register('sftp.uploadChanged', async () => {
-    const profile = await pickProfile(configs, vscode.l10n.t('Choose profile'));
+  register('sftp.uploadChanged', async (arg) => {
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Choose profile'));
     if (!profile) {
       return;
     }
@@ -435,7 +452,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.restoreBackup', async (arg) => {
-    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Choose profile'));
     const backup = profile && (await pickBackup(profile, backups));
     if (!profile || !backup) {
       return;
@@ -445,11 +462,11 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.syncLocalToRemote', async (arg) => {
-    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for Sync: Local → Remote'));
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Profile for Sync: Local → Remote'));
     if (!profile) {
       return;
     }
-    const mode = await pickSyncMode(profile);
+    const mode = await pickSyncMode(profile, vscode.l10n.t('Sync: Local → Remote ({0})', profile.displayName));
     if (mode === undefined) {
       return;
     }
@@ -458,11 +475,11 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
   });
 
   register('sftp.syncRemoteToLocal', async (arg) => {
-    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for Sync: Remote → Local'));
+    const profile = await chooseProfile(configs, arg, vscode.l10n.t('Profile for Sync: Remote → Local'));
     if (!profile) {
       return;
     }
-    const mode = await pickSyncMode(profile);
+    const mode = await pickSyncMode(profile, vscode.l10n.t('Sync: Remote → Local ({0})', profile.displayName));
     if (mode === undefined) {
       return;
     }
@@ -491,7 +508,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
         return;
       }
       rel = remoteRel;
-    } else if ((arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor?.document.uri)?.scheme === 'sftp') {
+    } else if (
+      (arg instanceof vscode.Uri ? arg : arg ? undefined : vscode.window.activeTextEditor?.document.uri)?.scheme === 'sftp'
+    ) {
       const uri = arg instanceof vscode.Uri ? arg : vscode.window.activeTextEditor!.document.uri;
       const owner = configs.getProfile(uri.authority);
       const remoteRel = owner?.relFromRemote(uri.path);
@@ -502,7 +521,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       profile = owner;
       rel = remoteRel;
     } else {
-      const target = await resolveLocalTarget(configs, arg instanceof vscode.Uri ? arg : undefined);
+      const target = await resolveLocalTarget(configs, arg);
       if (!target) {
         return;
       }
@@ -542,7 +561,8 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     const uri = vscode.window.activeTextEditor?.document.uri;
     const fileProfile = uri?.scheme === 'file' ? configs.bestProfileForLocal(uri.fsPath) : undefined;
     const saveProfile = fileProfile ?? (configs.profiles.length === 1 ? configs.profiles[0] : undefined);
-    const waiting = configs.profiles.reduce((n, profile) => n + pending.count(profile), 0);
+    const target = profileOfEditor(configs);
+    const waiting = (target ? [target] : configs.profiles).reduce((n, profile) => n + pending.count(profile), 0);
     const items: MenuItem[] = [];
     if (fileProfile && uri) {
       items.push(

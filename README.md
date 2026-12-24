@@ -215,6 +215,11 @@ The two work independently of each other, and downloads are never affected
 ]
 ```
 
+In a multi-root workspace, every folder uses its own `.vscode/sftp.json`. A command applies to the
+profile of the open file; without one, or where two profiles share the same local folder, you are
+asked. **Sync: Both Directions** always asks if there are several, because it can start without a
+preview.
+
 ### Owner and group (`owner` / `group`)
 
 ```jsonc
