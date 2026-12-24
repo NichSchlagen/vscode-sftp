@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { Profile } from './config';
 import { ConnectionPool } from './pool';
 import { log, showError } from './logger';
+import { substitute } from './shell';
 
 export type HookEvent = 'beforeUpload' | 'afterUpload' | 'afterSync';
 
@@ -24,12 +25,16 @@ export class HookRunner {
 
   private substitute(command: string, profile: Profile, ctx: HookContext): string {
     const remotePath = ctx.remotePath ?? profile.config.remotePath;
-    return command
-      .replace(/\$\{remoteRoot\}/g, profile.config.remotePath)
-      .replace(/\$\{remotePath\}/g, remotePath)
-      .replace(/\$\{remoteDir\}/g, remotePath.replace(/\/[^/]*$/, '') || '/')
-      .replace(/\$\{localPath\}/g, ctx.localPath ?? '')
-      .replace(/\$\{host\}/g, profile.config.host);
+    return substitute(
+      command,
+      new Map([
+        ['remoteRoot', profile.config.remotePath],
+        ['remotePath', remotePath],
+        ['remoteDir', remotePath.replace(/\/[^/]*$/, '') || '/'],
+        ['localPath', ctx.localPath ?? ''],
+        ['host', profile.config.host],
+      ]),
+    );
   }
 
   private async runCommands(profile: Profile, commands: string[], ctx: HookContext, event: HookEvent): Promise<void> {

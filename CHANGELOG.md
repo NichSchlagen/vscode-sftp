@@ -64,6 +64,9 @@ configuration format may change in a minor release; such a change is listed unde
 - With `useTempFile`, an upload keeps the permissions and owner of the file it replaces. The
   replacement had the server's default instead, so a `0600` file came out readable by every
   user on the server (`0644`), and a `0755` script was no longer executable.
+- A hook placeholder such as `${remotePath}` is quoted for the shell. It was put into the
+  command as it was, so a file name with a space broke the command, and one with `;` or
+  `$(…)` ran commands on the server. A placeholder written in quotes keeps working.
 - The `.vsix` no longer carries what node-gyp leaves behind when it builds the native modules
   of `ssh2`: Makefiles, object files and debug symbols, which held paths from the machine the
   package was built on.

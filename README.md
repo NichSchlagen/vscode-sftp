@@ -321,9 +321,11 @@ source:
 ```
 
 Run over the profile's SSH connection. Placeholders: `${remotePath}`, `${remoteRoot}`,
-`${remoteDir}`, `${localPath}`, `${host}`. `afterUpload` is debounced briefly, so quick
-successive saves do not flood the server with commands. With `sudo` set, a hook runs as the
-login user: write `sudo …` into the command for root.
+`${remoteDir}`, `${localPath}`, `${host}`. Each value is quoted for the shell, so a path with a
+space stays one argument, written bare or in quotes (`"${remoteDir}/cache"`); `\${…}` is left
+as it is. `afterUpload` is debounced briefly, so quick successive saves do not flood the server
+with commands. With `sudo` set, a hook runs as the login user: write `sudo …` into the command
+for root.
 
 ### Sync preview and conflict protection
 

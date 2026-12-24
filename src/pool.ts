@@ -7,6 +7,7 @@ import { Credentials } from './creds';
 import { buildSudoCommand, openSudoSftp, probeSftpServer, validateSftpServerPath } from './elevate';
 import { makeHostVerifier } from './hostkeys';
 import { log } from './logger';
+import { shQuote } from './shell';
 
 interface Live {
   client: Client;
@@ -62,8 +63,7 @@ export class ConnectionPool {
    */
   async shell(profile: Profile, cwd: string, size: { rows: number; cols: number }): Promise<ClientChannel> {
     const live = await this.getLive(profile);
-    const quoted = `'${cwd.replace(/'/g, `'\\''`)}'`;
-    const command = `cd ${quoted} 2>/dev/null; exec "\${SHELL:-/bin/sh}" -l`;
+    const command = `cd ${shQuote(cwd)} 2>/dev/null; exec "\${SHELL:-/bin/sh}" -l`;
     return new Promise((resolve, reject) => {
       live.client.exec(command, { pty: { term: 'xterm-256color', ...size } }, (err, stream) =>
         err ? reject(err) : resolve(stream),
