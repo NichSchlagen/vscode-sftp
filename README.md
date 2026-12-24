@@ -362,7 +362,7 @@ Ctrl/⌘+Alt+U uploads and Ctrl/⌘+Alt+D compares with the server.
 
 ## Building
 
-Needs Node 20 or newer.
+Needs Node 22 or newer.
 
 ```console
 $ git clone https://github.com/NichSchlagen/vscode-sftp

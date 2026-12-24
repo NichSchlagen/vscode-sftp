@@ -15,6 +15,8 @@ configuration format may change in a minor release; such a change is listed unde
   still follows VS Code's display language, English or German.
 - A release is a GitHub release with the `.vsix` and its checksum attached, cut from a tag
   `vX.Y.Z`.
+- Building the extension from source needs Node 22 or newer, which `vsce` 4 requires. The
+  extension itself still runs on VS Code 1.85 and later.
 
 ### Security
 
