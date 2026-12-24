@@ -5,6 +5,7 @@ import { Credentials } from './creds';
 import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { TransferService } from './transfer';
+import { PendingUploads } from './pending';
 import { RemoteExplorer, RemoteNode } from './explorer';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
@@ -18,6 +19,7 @@ interface Deps {
   transfer: TransferService;
   explorer: RemoteExplorer;
   ownership: OwnershipService;
+  pending: PendingUploads;
   refreshStatus: () => void;
 }
 
@@ -185,7 +187,7 @@ function nodesOf(arg: unknown, all: unknown, explorer: RemoteExplorer): RemoteNo
 }
 
 export function registerCommands(context: vscode.ExtensionContext, deps: Deps): void {
-  const { configs, creds, pool, transfer, explorer, ownership, refreshStatus } = deps;
+  const { configs, creds, pool, transfer, explorer, ownership, pending, refreshStatus } = deps;
 
   const register = (command: string, handler: (...args: unknown[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
@@ -367,6 +369,15 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
 
   // ---------- Sync ----------
 
+  register('sftp.uploadChanged', async () => {
+    const profile = await pickProfile(configs, vscode.l10n.t('Choose profile'));
+    if (!profile) {
+      return;
+    }
+    await transfer.uploadChanged(profile);
+    explorer.refresh();
+  });
+
   register('sftp.syncLocalToRemote', async (arg) => {
     const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for Sync: Local → Remote'));
     if (!profile) {
@@ -465,6 +476,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     const uri = vscode.window.activeTextEditor?.document.uri;
     const fileProfile = uri?.scheme === 'file' ? configs.bestProfileForLocal(uri.fsPath) : undefined;
     const saveProfile = fileProfile ?? (configs.profiles.length === 1 ? configs.profiles[0] : undefined);
+    const waiting = configs.profiles.reduce((n, profile) => n + pending.count(profile), 0);
     const items: MenuItem[] = [];
     if (fileProfile && uri) {
       items.push(
@@ -481,6 +493,11 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     }
     items.push(
       sep(vscode.l10n.t('Sync')),
+      {
+        label: `$(arrow-up) ${vscode.l10n.t('Upload changed files')}`,
+        description: waiting > 0 ? vscode.l10n.t('{0} file(s) not uploaded yet', waiting) : undefined,
+        command: 'sftp.uploadChanged',
+      },
       { label: `$(arrow-right) ${vscode.l10n.t('Sync: Local → Remote')}`, command: 'sftp.syncLocalToRemote' },
       { label: `$(arrow-left) ${vscode.l10n.t('Sync: Remote → Local')}`, command: 'sftp.syncRemoteToLocal' },
       { label: `$(arrow-swap) ${vscode.l10n.t('Sync: Both directions')}`, command: 'sftp.syncBoth' },

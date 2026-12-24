@@ -9,6 +9,14 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Added
+
+- Files whose local version is not on the server yet show a `↑` in the explorer, and the status
+  bar counts them (D11). The arrow stays after a failed upload and a restart, until the file is
+  uploaded. A file never transferred gets one once it changes, or after the first sync.
+- *Upload Changed Files*, in the command palette and the status bar menu, uploads all of them
+  after a preview. A file that also changed on the server starts unchecked.
+
 ## [0.8.0] - 2026-12-24
 
 ### Upgrading

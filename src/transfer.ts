@@ -62,7 +62,7 @@ export class TransferService {
   ) {}
 
   /** Schlüssel für den Sync-Stand: ändert sich Ziel oder Quelle, beginnt der Stand neu. */
-  private scope(profile: Profile): string {
+  scope(profile: Profile): string {
     const cfg = profile.config;
     return `${cfg.username}@${cfg.host}:${cfg.port}${cfg.remotePath}|${profile.localRoot}`;
   }
@@ -484,7 +484,7 @@ export class TransferService {
     };
   }
 
-  private async walkLocal(profile: Profile, startAbs: string): Promise<LocalWalk> {
+  async walkLocal(profile: Profile, startAbs: string): Promise<LocalWalk> {
     const files = new Map<string, { size: number; mtimeMs: number }>();
     const dirs = new Set<string>();
 
@@ -744,6 +744,34 @@ export class TransferService {
     );
   }
 
+  /** Everything changed here and not uploaded yet, always with the preview (D11). */
+  async uploadChanged(profile: Profile): Promise<void> {
+    const title = vscode.l10n.t('Upload changed files ({0})', profile.displayName);
+    await this.run(title, true, async (progress, token) => {
+      const { files } = await this.walkLocal(profile, profile.localRoot);
+      const changed = this.syncState.pending(this.scope(profile), files);
+      let remote: RemoteFiles = new Map();
+      let sftp: SFTPWrapper | undefined;
+      if (changed.length > 0) {
+        sftp = await this.pool.sftp(profile);
+        remote = await this.statRemote(sftp, profile, changed, token);
+      }
+      const local: LocalFiles = new Map(changed.map((rel) => [rel, files.get(rel)!]));
+      this.rememberSame(profile, local, remote);
+      const rels = changed.filter((rel) => !remote.has(rel) || !isSame(local.get(rel)!, remote.get(rel)!));
+      const chosen = await this.chooseOneWay(profile, title, 'remote', rels, [], local, remote, true);
+      if (!sftp || !chosen || chosen.transfer.length === 0) {
+        return;
+      }
+      await this.hooks.run(profile, 'beforeUpload');
+      await this.uploadMany(sftp, profile, chosen.transfer, progress, token);
+      const summary = vscode.l10n.t('{0} changed file(s) uploaded → {1}', chosen.transfer.length, profile.displayName);
+      log.info(summary);
+      vscode.window.setStatusBarMessage(`$(cloud-upload) ${summary}`, 6000);
+      this.hooks.runDebounced(profile, 'afterUpload', { remotePath: profile.config.remotePath });
+    });
+  }
+
   // ---------- Synchronisation ----------
 
   async syncLocalToRemote(profile: Profile, mirror: boolean, preview: boolean): Promise<void> {
@@ -775,6 +803,7 @@ export class TransferService {
         : [];
 
       this.rememberSame(profile, local.files, remote.files);
+      this.syncState.setCompared(this.scope(profile));
       const allDeletes = toDeleteFiles;
       const chosen = await this.chooseOneWay(
         profile,
@@ -850,6 +879,7 @@ export class TransferService {
         : [];
 
       this.rememberSame(profile, local.files, remote.files);
+      this.syncState.setCompared(this.scope(profile));
       const allDeletes = toDeleteFiles;
       const chosen = await this.chooseOneWay(
         profile,
@@ -927,6 +957,7 @@ export class TransferService {
       for (const rel of plan.gone) {
         this.syncState.delete(scope, rel);
       }
+      this.syncState.setCompared(scope);
       for (const dir of dirPlan.inSync) {
         this.syncState.set(scope, dirKey(dir), DIR_ENTRY);
       }

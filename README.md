@@ -31,6 +31,9 @@ conflict, unchecked, with a diff a click away, rather than letting the newer one
 preview is a list you can check and uncheck file by file, diff or open from, before anything
 moves. Host keys are checked against `known_hosts`, and a changed one is a warning.
 
+**What is not uploaded yet, at a glance.** A file changed here and not on the server carries an
+arrow in the explorer, a failed upload included, and one command uploads them all.
+
 **The server as a place to work.** Browse it in the remote explorer, open and save files
 directly through `sftp://` with no temporary copies, diff the active file against the
 server, open an SSH terminal in the remote folder. All of it rides on one pooled connection
@@ -360,6 +363,22 @@ for root.
   version. Deletions and conflicts are always shown for confirmation. A file with no known
   state, before its first sync, falls back to newest wins, and nothing without one is deleted.
 
+### Files not uploaded yet
+
+A file whose local version is not on the server yet shows a `↑` in the explorer, and the status
+bar shows how many there are. The arrow stays until the file is uploaded, through a failed
+upload and a restart of VS Code. **SFTP: Upload Changed Files** lists them in the preview and
+uploads what is checked; a file that also changed on the server starts unchecked.
+
+The arrow comes from the state kept after the last transfer, so it works offline and does not
+ask the server ([D11](docs/decisions/d11-pending-uploads-from-the-stored-state.md)):
+
+- A file the extension has never transferred gets an arrow once you change it, or once any sync
+  has compared the whole project.
+- Changes on the server and files deleted here are not marked. A sync finds those.
+- Switching a Git branch can mark files whose content is the same, because their modification
+  time changed.
+
 ## Commands
 
 | Command | What it does |
@@ -367,6 +386,7 @@ for root.
 | SFTP: Create Configuration (sftp.json) | Creates `.vscode/sftp.json` and opens it |
 | SFTP: Test Connection | Connects and checks `remotePath` |
 | SFTP: Upload / Download File or Folder | Also from the context menu in the explorer and the editor |
+| SFTP: Upload Changed Files | Previews and uploads every file marked as not uploaded yet |
 | SFTP: Sync: Local → Remote / Remote → Local / Both Directions | "Transfer only" or "Mirror" |
 | SFTP: Open SSH Terminal | Login shell in `remotePath` or the folder chosen in the explorer |
 | SFTP: Compare with Remote (Diff) | Opens the diff of the server's version against the local one |

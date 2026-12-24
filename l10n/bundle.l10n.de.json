@@ -230,5 +230,11 @@
   "delete local (deleted on server)": "lokal löschen (auf dem Server gelöscht)",
   "Conflict skipped: {0}": "Konflikt übersprungen: {0}",
   "Permissions not kept: {0}": "Zugriffsrechte nicht übernommen: {0}",
-  "sudo did not accept the password": "sudo hat das Passwort nicht angenommen"
+  "sudo did not accept the password": "sudo hat das Passwort nicht angenommen",
+  "Upload changed files": "Geänderte Dateien hochladen",
+  "Upload changed files ({0})": "Geänderte Dateien hochladen ({0})",
+  "{0} changed file(s) uploaded → {1}": "{0} geänderte Datei(en) hochgeladen → {1}",
+  "{0} file(s) not uploaded yet": "{0} Datei(en) noch nicht hochgeladen",
+  "Not uploaded yet ({0})": "Noch nicht hochgeladen ({0})",
+  "Changed files not determined: {0}": "Geänderte Dateien nicht ermittelt: {0}"
 }

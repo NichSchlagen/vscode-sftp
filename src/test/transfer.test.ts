@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Memento, WorkspaceFolder } from 'vscode';
 import { Profile, ResolvedConfig } from '../config';
+import { PendingUploads } from '../pending';
 import { SyncState } from '../syncState';
 import { TransferService } from '../transfer';
 
@@ -97,7 +98,7 @@ function setup(t: TestContext, config: Partial<ResolvedConfig> = {}) {
     { run: hook, runDebounced: hook } as never,
     state,
   );
-  return { here, server, profile, service, hooks, sftp, at: (rel: string) => path.join(here.base, rel) };
+  return { here, server, profile, service, state, hooks, sftp, at: (rel: string) => path.join(here.base, rel) };
 }
 
 /** a.txt synced once, then changed on the server and, later, here. */
@@ -298,4 +299,78 @@ test('upload here follows the ignore list, by the path in the project or else by
   assert.match(ui.asked[0], /ignore list/);
   assert.deepEqual(fs.readdirSync(s.server.base), ['here']);
   assert.deepEqual(s.hooks, []);
+});
+
+test('upload changed files offers what is not on the server, and leaves a change made there unchecked', async (t) => {
+  const s = await changedOnBothSides(t);
+  s.here.write('same.txt', 'v1', T);
+  await s.service.uploadFile(s.profile, s.at('same.txt'));
+  s.here.write('b.txt', 'v1', T);
+  await s.service.uploadFile(s.profile, s.at('b.txt'));
+  s.here.write('b.txt', 'v2', T + 100);
+  s.here.write('unknown.txt', 'never transferred', T);
+
+  await s.service.uploadChanged(s.profile);
+  assert.deepEqual(ui.previews, [{ all: ['b.txt', 'a.txt'], preselected: ['b.txt'] }]);
+  assert.equal(s.server.read('b.txt'), 'v2');
+  assert.equal(s.server.read('a.txt'), 'theirs');
+  assert.deepEqual(ui.errors, []);
+});
+
+test('upload changed files with nothing to upload does not connect', async (t) => {
+  const s = setup(t);
+  (s.service as unknown as { pool: { sftp: () => never } }).pool.sftp = () => assert.fail('connected');
+  s.here.write('unknown.txt', 'x', T);
+  await s.service.uploadChanged(s.profile);
+  assert.deepEqual(ui.errors, []);
+  assert.deepEqual(ui.previews, []);
+});
+
+test('after one full comparison a file new here counts as not uploaded', async (t) => {
+  const s = setup(t);
+  s.here.write('both.txt', 'x', T);
+  s.server.write('both.txt', 'x', T);
+  s.here.write('new.txt', 'x', T);
+  ui.pick = () => undefined;
+  await s.service.syncLocalToRemote(s.profile, false, true);
+  const { files } = await s.service.walkLocal(s.profile, s.profile.localRoot);
+  assert.deepEqual(s.state.pending(s.service.scope(s.profile), files), ['new.txt']);
+});
+
+test('the explorer marks a changed file, a folder moved here and a failed upload until they are uploaded', async (t) => {
+  const s = setup(t, { ignore: ['*.log'] });
+  s.here.write('a.txt', 'v1', T);
+  s.here.write('unknown.txt', 'x', T);
+  await s.service.uploadFile(s.profile, s.at('a.txt'));
+  s.here.write('a.txt', 'v2', T + 100);
+
+  const pending = new PendingUploads({ bestProfileForLocal: () => s.profile } as never, s.service, s.state);
+  t.after(() => pending.dispose());
+  const marked = (rel: string): boolean =>
+    pending.provideFileDecoration({ scheme: 'file', fsPath: s.at(rel) } as never) !== undefined;
+  const until = async (what: () => boolean): Promise<void> => {
+    for (let i = 0; i < 100 && !what(); i++) await new Promise((done) => setTimeout(done, 50));
+    assert.ok(what());
+  };
+
+  pending.setup([s.profile]);
+  await until(() => marked('a.txt'));
+  assert.equal(marked('unknown.txt'), false);
+
+  const put = s.sftp.fastPut;
+  s.sftp.fastPut = (_from: string, _to: string, done: Done) => done(new Error('offline'));
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  s.sftp.fastPut = put;
+  s.here.write('moved/in.txt', 'x', T);
+  s.here.write('moved/in.log', 'x', T);
+  ui.fileEvent(s.at('moved'));
+  await until(() => marked('moved/in.txt'));
+  assert.equal(marked('moved/in.log'), false);
+  assert.equal(marked('a.txt'), true);
+  assert.equal(pending.count(s.profile), 2);
+
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  fs.rmSync(s.at('moved'), { recursive: true });
+  ui.fileEvent(s.at('moved'));
+  await until(() => pending.count(s.profile) === 0);
 });

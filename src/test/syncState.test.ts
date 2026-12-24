@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import type { Memento } from 'vscode';
-import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, overwritesChange, planBoth, planDirs } from '../syncState';
+import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, needsUpload, overwritesChange, planBoth, planDirs } from '../syncState';
 
 const T = 1_700_000_000; // Basiszeit in Sekunden
 const lf = (entries: Record<string, [size: number, mtimeSec: number]>): LocalFiles =>
@@ -175,4 +175,33 @@ test('overwritesChange: never synced, only the newer file may overwrite the othe
   assert.equal(overwritesChange('f', 'local', ...at(T, T + 9)), false);
   assert.equal(overwritesChange('f', 'local', ...at(T, T)), true);
   assert.equal(overwritesChange('f', 'remote', lf({ f: [1, T] }), rf({}), none), false);
+});
+
+test('needsUpload: a stored state decides, and without one only a file known to be new here counts', () => {
+  const b = { l: T, r: T, s: 1 };
+  const at = (size: number, t: number) => ({ size, mtimeMs: t * 1000 });
+  assert.equal(needsUpload(at(1, T), b, true), false);
+  assert.equal(needsUpload(at(1, T + 1), b, false), false);
+  assert.equal(needsUpload(at(1, T + 2), b, false), true);
+  assert.equal(needsUpload(at(2, T), b, false), true);
+  assert.equal(needsUpload(at(1, T), undefined, false), false);
+  assert.equal(needsUpload(at(1, T), undefined, true), true);
+});
+
+test('a changed file never transferred stays pending over a restart, until it is uploaded or gone', async () => {
+  const memento = new FakeMemento();
+  const first = new SyncState(memento);
+  const local = lf({ 'a/x': [1, T], b: [1, T], c: [1, T] });
+  first.markChanged('scope', 'a/x');
+  first.markChanged('scope', 'b');
+  await first.flush();
+
+  const second = new SyncState(memento);
+  assert.deepEqual(second.pending('scope', local), ['a/x', 'b']);
+  second.set('scope', 'b', { l: T, r: T, s: 1 });
+  second.unmarkChanged('scope', 'a');
+  assert.deepEqual(second.pending('scope', local), []);
+  second.setCompared('scope');
+  await second.flush();
+  assert.deepEqual(new SyncState(memento).pending('scope', local), ['a/x', 'c']);
 });

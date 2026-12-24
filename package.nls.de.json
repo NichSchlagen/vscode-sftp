@@ -7,6 +7,7 @@
   "command.sftp.uploadFolder": "Ordner hochladen",
   "command.sftp.downloadFile": "Datei herunterladen",
   "command.sftp.downloadFolder": "Ordner herunterladen",
+  "command.sftp.uploadChanged": "Geänderte Dateien hochladen",
   "command.sftp.syncLocalToRemote": "Sync: Lokal → Remote",
   "command.sftp.syncRemoteToLocal": "Sync: Remote → Lokal",
   "command.sftp.syncBoth": "Sync: Beide Richtungen",

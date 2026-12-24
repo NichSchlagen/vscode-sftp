@@ -14,6 +14,8 @@ export const ui = {
   previews: [] as Array<{ all: string[]; preselected: string[] }>,
   errors: [] as string[],
   commands: [] as string[],
+  /** Tells every file watcher that a path was created, changed or deleted. */
+  fileEvent: (_fsPath: string): void => undefined,
 };
 
 export function resetUi(): void {
@@ -65,7 +67,19 @@ function createQuickPick(): unknown {
   return qp;
 }
 
+const watching: Array<(uri: unknown) => void> = [];
+ui.fileEvent = (fsPath) => watching.forEach((fn) => fn({ scheme: 'file', fsPath }));
+
 const vscode = {
+  RelativePattern: class {},
+  workspace: {
+    createFileSystemWatcher: () => ({
+      onDidCreate: (fn: (uri: unknown) => void) => void watching.push(fn),
+      onDidChange: () => undefined,
+      onDidDelete: () => undefined,
+      dispose: () => undefined,
+    }),
+  },
   EventEmitter,
   CancellationTokenSource,
   CancellationError: class extends Error {},

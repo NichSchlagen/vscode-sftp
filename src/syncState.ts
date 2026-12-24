@@ -49,6 +49,14 @@ export function overwritesChange(
   return b ? l.size !== b.s || differs(sec(l.mtimeMs), b.l) : !remoteIsNewer(l.mtimeMs, r.mtime);
 }
 
+/**
+ * Whether the local version of a file is still to be uploaded, as far as this side can tell (D11).
+ * A file with no stored state may well be on the server: it counts only if `newHere` says it does.
+ */
+export function needsUpload(l: { size: number; mtimeMs: number }, b: BaseEntry | undefined, newHere: boolean): boolean {
+  return b ? l.size !== b.s || differs(sec(l.mtimeMs), b.l) : newHere;
+}
+
 export interface BothPlan {
   upload: string[];
   download: string[];
@@ -182,6 +190,14 @@ export function conflictWinner(rel: string, local: LocalFiles, remote: RemoteFil
   return sec(l.mtimeMs) >= r.mtime ? 'upload' : 'download';
 }
 
+/** What is known about files with no stored state (D11). */
+interface Unsent {
+  /** The whole project was compared with the server once: a file with no state is not up there. */
+  compared: boolean;
+  /** Until then, the files changed here since. */
+  changed: Set<string>;
+}
+
 /**
  * Merkt sich je Zuordnung (Host + Remote-Pfad + lokale Wurzel) den Stand des
  * letzten Abgleichs im Workspace-Speicher, damit Konflikterkennung und
@@ -189,6 +205,9 @@ export function conflictWinner(rel: string, local: LocalFiles, remote: RemoteFil
  */
 export class SyncState {
   private readonly maps = new Map<string, Map<string, BaseEntry>>();
+  private readonly unsent = new Map<string, Unsent>();
+  /** Told what changed: a file, a folder, or with no rel the scope as a whole. */
+  onDidChange: ((scope: string, rel?: string) => void) | undefined;
   private readonly dirty = new Set<string>();
   private timer: NodeJS.Timeout | undefined;
 
@@ -196,6 +215,53 @@ export class SyncState {
 
   private static key(scope: string): string {
     return `sftp.syncState:${scope}`;
+  }
+
+  private static unsentKey(scope: string): string {
+    return `sftp.unsent:${scope}`;
+  }
+
+  private unsentOf(scope: string): Unsent {
+    let unsent = this.unsent.get(scope);
+    if (!unsent) {
+      const stored = this.memento.get<{ compared: boolean; changed: string[] }>(SyncState.unsentKey(scope));
+      unsent = { compared: stored?.compared ?? false, changed: new Set(stored?.changed) };
+      this.unsent.set(scope, unsent);
+    }
+    return unsent;
+  }
+
+  /** The files whose local version is still to be uploaded. */
+  pending(scope: string, local: LocalFiles): string[] {
+    const base = this.entries(scope);
+    const { compared, changed } = this.unsentOf(scope);
+    return [...local].flatMap(([rel, l]) => (needsUpload(l, base.get(rel), compared || changed.has(rel)) ? [rel] : []));
+  }
+
+  /** Both sides were listed in full: from now on a file with no stored state is known to be new here. */
+  setCompared(scope: string): void {
+    this.unsent.set(scope, { compared: true, changed: new Set() });
+    this.touch(scope);
+  }
+
+  /** A file changed here. Remembered only while nothing else says it is not on the server. */
+  markChanged(scope: string, rel: string): void {
+    const { compared, changed } = this.unsentOf(scope);
+    if (!compared && !changed.has(rel) && !this.entries(scope).has(rel)) {
+      changed.add(rel);
+      this.touch(scope, rel);
+    }
+  }
+
+  /** A file or folder that is gone here: nothing of it is left to upload. */
+  unmarkChanged(scope: string, rel: string): void {
+    const { changed } = this.unsentOf(scope);
+    for (const key of changed) {
+      if (key === rel || key.startsWith(dirKey(rel))) {
+        changed.delete(key);
+        this.touch(scope, key);
+      }
+    }
   }
 
   entries(scope: string): Map<string, BaseEntry> {
@@ -213,12 +279,13 @@ export class SyncState {
 
   set(scope: string, rel: string, entry: BaseEntry): void {
     this.entries(scope).set(rel, entry);
-    this.touch(scope);
+    this.unsentOf(scope).changed.delete(rel);
+    this.touch(scope, rel);
   }
 
   delete(scope: string, rel: string): void {
     if (this.entries(scope).delete(rel)) {
-      this.touch(scope);
+      this.touch(scope, rel);
     }
   }
 
@@ -230,11 +297,12 @@ export class SyncState {
         map.delete(key);
       }
     }
-    this.touch(scope);
+    this.touch(scope, rel);
   }
 
-  private touch(scope: string): void {
+  private touch(scope: string, rel?: string): void {
     this.dirty.add(scope);
+    this.onDidChange?.(scope, rel);
     this.timer ??= setTimeout(() => void this.flush(), 1000);
   }
 
@@ -245,6 +313,8 @@ export class SyncState {
     this.dirty.clear();
     for (const scope of scopes) {
       await this.memento.update(SyncState.key(scope), Object.fromEntries(this.entries(scope)));
+      const { compared, changed } = this.unsentOf(scope);
+      await this.memento.update(SyncState.unsentKey(scope), { compared, changed: [...changed] });
     }
   }
 }

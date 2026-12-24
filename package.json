@@ -80,6 +80,12 @@
         "icon": "$(cloud-download)"
       },
       {
+        "command": "sftp.uploadChanged",
+        "category": "SFTP",
+        "title": "%command.sftp.uploadChanged%",
+        "icon": "$(arrow-up)"
+      },
+      {
         "command": "sftp.syncLocalToRemote",
         "category": "SFTP",
         "title": "%command.sftp.syncLocalToRemote%",

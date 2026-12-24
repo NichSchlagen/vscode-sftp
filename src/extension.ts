@@ -8,6 +8,7 @@ import { HookRunner } from './hooks';
 import { TransferService } from './transfer';
 import { SyncState } from './syncState';
 import { WatcherManager } from './watcher';
+import { PendingUploads } from './pending';
 import { StatusBar } from './statusBar';
 import { RemoteExplorer } from './explorer';
 import { SftpFileSystemProvider } from './fsProvider';
@@ -28,10 +29,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const syncState = new SyncState(context.workspaceState);
   const transfer = new TransferService(pool, ownership, hooks, syncState);
   const watchers = new WatcherManager(transfer);
-  const statusBar = new StatusBar(context);
+  const pending = new PendingUploads(configs, transfer, syncState);
+  const statusBar = new StatusBar(context, pending);
   const explorer = new RemoteExplorer(configs, pool, transfer);
   const fsProvider = new SftpFileSystemProvider(configs, pool, ownership);
 
+  let activeTransfers = 0;
   explorer.view = vscode.window.createTreeView('sftpExplorer', {
     treeDataProvider: explorer,
     dragAndDropController: explorer,
@@ -41,11 +44,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     { dispose: () => void syncState.flush() },
     watchers,
+    pending,
+    vscode.window.registerFileDecorationProvider(pending),
+    pending.onDidChange(() => statusBar.update(configs, activeTransfers)),
     vscode.workspace.registerFileSystemProvider('sftp', fsProvider, { isCaseSensitive: true }),
     explorer.view,
   );
 
-  let activeTransfers = 0;
   registerCommands(context, {
     configs,
     creds,
@@ -53,6 +58,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     transfer,
     explorer,
     ownership,
+    pending,
     refreshStatus: () => statusBar.update(configs, activeTransfers),
   });
 
@@ -66,6 +72,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     configs.onDidChange(() => {
       ownership.clearCache();
       watchers.setup(configs.profiles);
+      pending.setup(configs.profiles);
       statusBar.update(configs, activeTransfers);
       explorer.refresh();
     }),
@@ -91,6 +98,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (document.uri.scheme !== 'file') {
         return;
       }
+      pending.saved(document.uri.fsPath);
       const profile = configs.bestProfileForLocal(document.uri.fsPath);
       if (!profile || !configs.effectiveUploadOnSave(profile)) {
         return;

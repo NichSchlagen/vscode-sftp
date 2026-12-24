@@ -93,6 +93,7 @@ src/sshConfig.ts    The Host blocks of ~/.ssh/config
 src/sftpOps.ts      SFTP primitives: stat, walk, mkdir -p, atomic replace
 src/transfer.ts     Upload, download and the three sync directions
 src/syncState.ts    The last agreed state per file, and sync planning (D5)
+src/pending.ts      Marks files not uploaded yet, in the explorer and the status bar (D11)
 src/ignore.ts       gitignore-style patterns with negation
 src/limiter.ts      Concurrency limit for parallel transfers
 src/ownership.ts    chown after upload, names resolved once per connection
@@ -123,7 +124,8 @@ release moves things across it rather than retiring it.
 authentication; jump hosts; host key checking against `known_hosts`; the `HostName`, `User`,
 `Port`, `IdentityFile` and `ProxyJump` of a `~/.ssh/config` host; profiles and several
 mappings per workspace, multi-root included; upload on save, download on open, a file
-watcher; sync in three directions, mirroring, preview and conflict detection; atomic upload;
+watcher; sync in three directions, mirroring, preview and conflict detection; a mark on files not
+uploaded yet; atomic upload;
 `owner` and `group`; elevation through `sudo`; remote hooks; the remote explorer, the
 `sftp://` file system, diff against the server, an SSH terminal.
 
