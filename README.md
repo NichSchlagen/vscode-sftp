@@ -258,7 +258,7 @@ the file it replaces (or the configured `owner`), and is then renamed to its fin
 
 The rename uses the OpenSSH extension `posix-rename@openssh.com` where the server has it;
 where it does not, the target is removed just before the rename. Applies to upload, sync,
-upload on save and the watcher.
+upload on save, the watcher, and saving a file opened from the server.
 
 ### Host key checking (known_hosts)
 

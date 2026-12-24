@@ -48,6 +48,9 @@ configuration format may change in a minor release; such a change is listed unde
   locally, even by a `git checkout`, took everything under it on the server, uploads and
   ignored files included, without asking. Now only the files the extension has transferred
   go, and then the folders left empty.
+- With `useTempFile`, saving a file opened from the server (`sftp://`) also goes through a
+  temporary file. It was written in place, so a connection lost while saving left a
+  half-written file on the server.
 
 ### Security
 

@@ -1,7 +1,9 @@
 import * as path from 'path';
 import * as vscode from 'vscode';
-import type { SFTPWrapper } from 'ssh2';
+import type { SFTPWrapper, Stats } from 'ssh2';
 import { ConfigManager, Profile } from './config';
+import { tempNameFor } from './ignore';
+import { log } from './logger';
 import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import * as ops from './sftpOps';
@@ -100,15 +102,36 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
       await ops.mkdirs(sftp, path.posix.dirname(remotePath), (created) =>
         this.ownership.apply(sftp, profile, created),
       );
-      await ops.writeFile(sftp, remotePath, Buffer.from(content));
-      if (!existing) {
-        await this.ownership.apply(sftp, profile, remotePath);
+      if (profile.config.useTempFile) {
+        await this.replace(sftp, profile, remotePath, Buffer.from(content), existing);
+      } else {
+        await ops.writeFile(sftp, remotePath, Buffer.from(content));
+        if (!existing) {
+          await this.ownership.apply(sftp, profile, remotePath);
+        }
       }
       this._onDidChangeFile.fire([
         { type: existing ? vscode.FileChangeType.Changed : vscode.FileChangeType.Created, uri },
       ]);
     } catch (err) {
       throw SftpFileSystemProvider.mapError(uri, err);
+    }
+  }
+
+  /** Like an upload with useTempFile: a save cut off by the network leaves the file as it was. */
+  private async replace(sftp: SFTPWrapper, profile: Profile, remotePath: string, data: Buffer, existing?: Stats): Promise<void> {
+    const tempPath = path.posix.join(path.posix.dirname(remotePath), tempNameFor(path.posix.basename(remotePath)));
+    try {
+      await ops.writeFile(sftp, tempPath, data);
+      if (!existing) {
+        await this.ownership.apply(sftp, profile, tempPath);
+      } else if (!(await ops.copyAttrs(sftp, existing, tempPath))) {
+        log.warn(vscode.l10n.t('Permissions not kept: {0}', remotePath));
+      }
+      await ops.replaceRename(sftp, tempPath, remotePath);
+    } catch (err) {
+      await ops.unlink(sftp, tempPath).catch(() => undefined);
+      throw err;
     }
   }
 
