@@ -9,6 +9,13 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Fixed
+
+- What a sync remembers now belongs to the folder instead of the workspace (D14). Before, a
+  folder opened on its own and the same folder in a multi-root workspace each had their own
+  memory: arrows were missing, and a save could overwrite a change on the server unasked. What a
+  workspace already remembers is taken over the first time you open it.
+
 ## [0.10.1] - 2026-12-24
 
 ### Upgrading

@@ -99,6 +99,7 @@ src/syncState.ts    The last agreed state per file, and sync planning (D5)
 src/pending.ts      Marks files not uploaded yet, in the explorer and the status bar (D11)
 src/backup.ts       Server versions kept before they are overwritten or deleted (D12)
 src/guard.ts        Protected profiles and the branches they take uploads from (D13)
+src/stateStore.ts   That state on disk, shared by all windows (D14)
 src/ignore.ts       gitignore-style patterns with negation
 src/limiter.ts      Concurrency limit for parallel transfers
 src/ownership.ts    chown after upload, names resolved once per connection

@@ -1,4 +1,5 @@
 import type { Memento } from 'vscode';
+import type { StateStore, StoredState } from './stateStore';
 
 /** Stand einer Datei nach dem letzten Abgleich: lokale/Remote-mtime (Sekunden) und Größe. */
 export interface BaseEntry {
@@ -190,64 +191,121 @@ export function conflictWinner(rel: string, local: LocalFiles, remote: RemoteFil
   return sec(l.mtimeMs) >= r.mtime ? 'upload' : 'download';
 }
 
-/** What is known about files with no stored state (D11). */
-interface Unsent {
-  /** The whole project was compared with the server once: a file with no state is not up there. */
-  compared: boolean;
-  /** Until then, the files changed here since. */
-  changed: Set<string>;
-}
-
 /**
- * Merkt sich je Zuordnung (Host + Remote-Pfad + lokale Wurzel) den Stand des
- * letzten Abgleichs im Workspace-Speicher, damit Konflikterkennung und
- * Lösch-Weitergabe einen VS-Code-Neustart überleben. Schreibt entprellt.
+ * Remembers, per target (host, remote path and local folder), what both sides looked like after the
+ * last transfer (D5), for every window and workspace on this machine (D14). Writes are debounced.
  */
 export class SyncState {
-  private readonly maps = new Map<string, Map<string, BaseEntry>>();
-  private readonly unsent = new Map<string, Unsent>();
+  private readonly states = new Map<string, StoredState>();
+  /** What this window changed since it last wrote; everything else on disk may be newer. */
+  private readonly dirty = new Map<string, Set<string>>();
+  private timer: NodeJS.Timeout | undefined;
   /** Told what changed: a file, a folder, or with no rel the scope as a whole. */
   onDidChange: ((scope: string, rel?: string) => void) | undefined;
-  private readonly dirty = new Set<string>();
-  private timer: NodeJS.Timeout | undefined;
+  onError: ((err: unknown) => void) | undefined;
 
-  constructor(private readonly memento: Memento) {}
-
-  private static key(scope: string): string {
-    return `sftp.syncState:${scope}`;
+  /** `old`: the workspace state that held all this until 0.10. */
+  constructor(
+    private readonly store: StateStore,
+    private readonly old?: Memento,
+  ) {
+    store.watch(() => this.refresh());
   }
 
-  private static unsentKey(scope: string): string {
-    return `sftp.unsent:${scope}`;
-  }
-
-  private unsentOf(scope: string): Unsent {
-    let unsent = this.unsent.get(scope);
-    if (!unsent) {
-      const stored = this.memento.get<{ compared: boolean; changed: string[] }>(SyncState.unsentKey(scope));
-      unsent = { compared: stored?.compared ?? false, changed: new Set(stored?.changed) };
-      this.unsent.set(scope, unsent);
+  private state(scope: string): StoredState {
+    let state = this.states.get(scope);
+    if (!state) {
+      state = this.store.load(scope) ?? { files: new Map(), compared: false, changed: new Set() };
+      this.states.set(scope, state);
+      this.takeOver(scope, state);
     }
-    return unsent;
+    return state;
+  }
+
+  private static oldKeys(scope: string): string[] {
+    return [`sftp.syncState:${scope}`, `sftp.unsent:${scope}`];
+  }
+
+  /** Adds what this workspace remembered before the state was shared; what is shared already wins. */
+  private takeOver(scope: string, state: StoredState): void {
+    const [filesKey, unsentKey] = SyncState.oldKeys(scope);
+    const files = this.old?.get<Record<string, BaseEntry>>(filesKey);
+    const unsent = this.old?.get<{ compared: boolean; changed: string[] }>(unsentKey);
+    if (!files && !unsent) {
+      return;
+    }
+    const added: string[] = [];
+    for (const [rel, entry] of Object.entries(files ?? {})) {
+      if (!state.files.has(rel)) {
+        state.files.set(rel, entry);
+        added.push(rel);
+      }
+    }
+    state.compared ||= unsent?.compared ?? false;
+    for (const rel of state.compared ? [] : (unsent?.changed ?? [])) {
+      if (!state.files.has(rel)) {
+        state.changed.add(rel);
+        added.push(rel);
+      }
+    }
+    this.mark(scope, added);
+  }
+
+  /** The state on disk, with what this window changed since on top. */
+  private merge(scope: string): StoredState {
+    const mine = this.state(scope);
+    const merged = this.store.load(scope);
+    if (!merged) {
+      return mine;
+    }
+    for (const rel of this.dirty.get(scope) ?? []) {
+      const entry = mine.files.get(rel);
+      if (entry) {
+        merged.files.set(rel, entry);
+      } else {
+        merged.files.delete(rel);
+      }
+      if (mine.changed.has(rel)) {
+        merged.changed.add(rel);
+      } else {
+        merged.changed.delete(rel);
+      }
+    }
+    merged.compared ||= mine.compared;
+    if (merged.compared) {
+      merged.changed.clear();
+    }
+    this.states.set(scope, merged);
+    return merged;
+  }
+
+  private refresh(): void {
+    for (const scope of this.states.keys()) {
+      if (this.store.isForeign(scope)) {
+        this.merge(scope);
+        this.onDidChange?.(scope);
+      }
+    }
   }
 
   /** The files whose local version is still to be uploaded. */
   pending(scope: string, local: LocalFiles): string[] {
-    const base = this.entries(scope);
-    const { compared, changed } = this.unsentOf(scope);
-    return [...local].flatMap(([rel, l]) => (needsUpload(l, base.get(rel), compared || changed.has(rel)) ? [rel] : []));
+    const { files, compared, changed } = this.state(scope);
+    return [...local].flatMap(([rel, l]) => (needsUpload(l, files.get(rel), compared || changed.has(rel)) ? [rel] : []));
   }
 
   /** Both sides were listed in full: from now on a file with no stored state is known to be new here. */
   setCompared(scope: string): void {
-    this.unsent.set(scope, { compared: true, changed: new Set() });
+    const state = this.state(scope);
+    state.compared = true;
+    state.changed.clear();
     this.touch(scope);
   }
 
   /** A file changed here. Remembered only while nothing else says it is not on the server. */
   markChanged(scope: string, rel: string): void {
-    const { compared, changed } = this.unsentOf(scope);
-    if (!compared && !changed.has(rel) && !this.entries(scope).has(rel)) {
+    const { files, compared, changed } = this.state(scope);
+    if (!compared && !changed.has(rel) && !files.has(rel)) {
       changed.add(rel);
       this.touch(scope, rel);
     }
@@ -255,7 +313,7 @@ export class SyncState {
 
   /** A file or folder that is gone here: nothing of it is left to upload. */
   unmarkChanged(scope: string, rel: string): void {
-    const { changed } = this.unsentOf(scope);
+    const { changed } = this.state(scope);
     for (const key of changed) {
       if (key === rel || key.startsWith(dirKey(rel))) {
         changed.delete(key);
@@ -265,12 +323,7 @@ export class SyncState {
   }
 
   entries(scope: string): Map<string, BaseEntry> {
-    let map = this.maps.get(scope);
-    if (!map) {
-      map = new Map(Object.entries(this.memento.get<Record<string, BaseEntry>>(SyncState.key(scope)) ?? {}));
-      this.maps.set(scope, map);
-    }
-    return map;
+    return this.state(scope).files;
   }
 
   get(scope: string, rel: string): BaseEntry | undefined {
@@ -278,8 +331,9 @@ export class SyncState {
   }
 
   set(scope: string, rel: string, entry: BaseEntry): void {
-    this.entries(scope).set(rel, entry);
-    this.unsentOf(scope).changed.delete(rel);
+    const state = this.state(scope);
+    state.files.set(rel, entry);
+    state.changed.delete(rel);
     this.touch(scope, rel);
   }
 
@@ -292,29 +346,48 @@ export class SyncState {
   /** Entfernt rel und alles darunter (für gelöschte Ordner). */
   deleteTree(scope: string, rel: string): void {
     const map = this.entries(scope);
-    for (const key of map.keys()) {
-      if (key === rel || key.startsWith(rel + '/')) {
-        map.delete(key);
-      }
+    const gone = [...map.keys()].filter((key) => key === rel || key.startsWith(rel + '/'));
+    for (const key of gone) {
+      map.delete(key);
     }
-    this.touch(scope, rel);
+    this.mark(scope, gone);
+    this.onDidChange?.(scope, rel);
   }
 
   private touch(scope: string, rel?: string): void {
-    this.dirty.add(scope);
+    this.mark(scope, rel === undefined ? [] : [rel]);
     this.onDidChange?.(scope, rel);
-    this.timer ??= setTimeout(() => void this.flush(), 1000);
   }
 
-  async flush(): Promise<void> {
+  private mark(scope: string, rels: string[]): void {
+    const dirty = this.dirty.get(scope) ?? new Set();
+    this.dirty.set(scope, dirty);
+    for (const rel of rels) {
+      dirty.add(rel);
+    }
+    this.timer ??= setTimeout(() => this.flush(), 1000);
+  }
+
+  flush(): void {
     clearTimeout(this.timer);
     this.timer = undefined;
-    const scopes = [...this.dirty];
-    this.dirty.clear();
-    for (const scope of scopes) {
-      await this.memento.update(SyncState.key(scope), Object.fromEntries(this.entries(scope)));
-      const { compared, changed } = this.unsentOf(scope);
-      await this.memento.update(SyncState.unsentKey(scope), { compared, changed: [...changed] });
+    for (const scope of [...this.dirty.keys()]) {
+      try {
+        this.store.save(scope, this.merge(scope));
+        this.dirty.delete(scope);
+        for (const key of SyncState.oldKeys(scope)) {
+          if (this.old?.get(key) !== undefined) {
+            void this.old.update(key, undefined);
+          }
+        }
+      } catch (err) {
+        this.onError?.(err); // still marked, so the next change tries again
+      }
     }
+  }
+
+  dispose(): void {
+    this.flush();
+    this.store.dispose();
   }
 }

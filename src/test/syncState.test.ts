@@ -1,6 +1,10 @@
-import { test } from 'node:test';
+import { TestContext, test } from 'node:test';
 import * as assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import type { Memento } from 'vscode';
+import { StateStore } from '../stateStore';
 import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, knownBelow, needsUpload, overwritesChange, planBoth, planDirs } from '../syncState';
 
 const T = 1_700_000_000; // Basiszeit in Sekunden
@@ -79,20 +83,35 @@ class FakeMemento implements Memento {
     return (this.data.has(key) ? this.data.get(key) : defaultValue) as T | undefined;
   }
   async update(key: string, value: unknown): Promise<void> {
-    this.data.set(key, JSON.parse(JSON.stringify(value)));
+    if (value === undefined) this.data.delete(key);
+    else this.data.set(key, JSON.parse(JSON.stringify(value)));
   }
 }
 
-test('SyncState überlebt einen Neustart (neue Instanz, gleicher Speicher)', async () => {
-  const memento = new FakeMemento();
-  const first = new SyncState(memento);
+/** Opens the same storage as often as asked, like windows do. */
+function windows(t: TestContext): (old?: Memento) => SyncState {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pendel-state-'));
+  const open: SyncState[] = [];
+  t.after(() => {
+    open.forEach((state) => state.dispose());
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  return (old) => {
+    open.push(new SyncState(new StateStore(dir), old));
+    return open[open.length - 1];
+  };
+}
+
+test('SyncState überlebt einen Neustart (neue Instanz, gleicher Speicher)', (t) => {
+  const window = windows(t);
+  const first = window();
   first.set('scope', 'a/x', { l: 1, r: 2, s: 3 });
   first.set('scope', 'a/y', { l: 1, r: 2, s: 3 });
   first.set('scope', 'b', { l: 1, r: 2, s: 3 });
   first.deleteTree('scope', 'a');
-  await first.flush();
+  first.flush();
 
-  const second = new SyncState(memento);
+  const second = window();
   assert.deepEqual([...second.entries('scope').keys()], ['b']);
   assert.deepEqual(second.get('scope', 'b'), { l: 1, r: 2, s: 3 });
   assert.equal(second.get('other', 'b'), undefined);
@@ -133,8 +152,8 @@ test('planBoth leaves folder entries of the stored state alone', () => {
   assert.deepEqual(plan.gone, []);
 });
 
-test('deleteTree removes a folder entry together with the files below it', () => {
-  const state = new SyncState(new FakeMemento());
+test('deleteTree removes a folder entry together with the files below it', (t) => {
+  const state = windows(t)();
   state.set('scope', 'a/x', { l: 1, r: 2, s: 3 });
   state.set('scope', dirKey('a'), { l: 0, r: 0, s: 0 });
   state.set('scope', dirKey('a/b'), { l: 0, r: 0, s: 0 });
@@ -188,20 +207,63 @@ test('needsUpload: a stored state decides, and without one only a file known to 
   assert.equal(needsUpload(at(1, T), undefined, true), true);
 });
 
-test('a changed file never transferred stays pending over a restart, until it is uploaded or gone', async () => {
-  const memento = new FakeMemento();
-  const first = new SyncState(memento);
+test('a changed file never transferred stays pending over a restart, until it is uploaded or gone', (t) => {
+  const window = windows(t);
+  const first = window();
   const local = lf({ 'a/x': [1, T], b: [1, T], c: [1, T] });
   first.markChanged('scope', 'a/x');
   first.markChanged('scope', 'b');
-  await first.flush();
+  first.flush();
 
-  const second = new SyncState(memento);
+  const second = window();
   assert.deepEqual(second.pending('scope', local), ['a/x', 'b']);
   second.set('scope', 'b', { l: T, r: T, s: 1 });
   second.unmarkChanged('scope', 'a');
   assert.deepEqual(second.pending('scope', local), []);
   second.setCompared('scope');
-  await second.flush();
-  assert.deepEqual(new SyncState(memento).pending('scope', local), ['a/x', 'c']);
+  second.flush();
+  assert.deepEqual(window().pending('scope', local), ['a/x', 'c']);
+});
+
+test('two windows on the same folder keep each other\'s changes, and see them', async (t) => {
+  const window = windows(t);
+  const a = window();
+  const b = window();
+  const entry = { l: T, r: T, s: 1 };
+  a.set('scope', 'gone', entry);
+  a.flush();
+  assert.deepEqual([...b.entries('scope').keys()], ['gone']);
+  const told = new Promise<void>((resolve) => (b.onDidChange = () => resolve()));
+  a.set('scope', 'from a', entry);
+  a.delete('scope', 'gone');
+  a.flush();
+  await told;
+  assert.deepEqual([...b.entries('scope').keys()], ['from a']);
+
+  a.set('scope', 'again a', entry);
+  b.set('scope', 'from b', entry);
+  b.markChanged('scope', 'new');
+  a.flush();
+  b.flush();
+  assert.deepEqual([...window().entries('scope').keys()].sort(), ['again a', 'from a', 'from b']);
+  assert.deepEqual(window().pending('scope', lf({ new: [1, T] })), ['new']);
+});
+
+test('what the workspace remembered before is taken over once, and never over what is shared', (t) => {
+  const window = windows(t);
+  const old = new FakeMemento();
+  const entry = (r: number) => ({ l: T, r, s: 1 });
+  const first = window();
+  first.set('scope', 'both', entry(T + 9));
+  first.flush();
+  void old.update('sftp.syncState:scope', { both: entry(T), only: entry(T) });
+  void old.update('sftp.unsent:scope', { compared: false, changed: ['new', 'both'] });
+
+  const second = window(old);
+  assert.deepEqual(second.get('scope', 'both'), entry(T + 9));
+  assert.deepEqual(second.get('scope', 'only'), entry(T));
+  assert.deepEqual(second.pending('scope', lf({ new: [1, T], other: [1, T] })), ['new']);
+  second.flush();
+  assert.deepEqual(old.keys(), []);
+  assert.deepEqual(window().get('scope', 'only'), entry(T));
 });

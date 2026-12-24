@@ -4,12 +4,13 @@ import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import type { Memento, WorkspaceFolder } from 'vscode';
+import type { WorkspaceFolder } from 'vscode';
 import { Profile, ResolvedConfig } from '../config';
 import { Backup, Backups, expired } from '../backup';
 import { SftpFileSystemProvider } from '../fsProvider';
 import { currentBranch } from '../guard';
 import { PendingUploads } from '../pending';
+import { StateStore } from '../stateStore';
 import { SyncState } from '../syncState';
 import { TransferService } from '../transfer';
 
@@ -91,9 +92,8 @@ function setup(t: TestContext, config: Partial<ResolvedConfig> = {}) {
   } as ResolvedConfig);
   const hooks: string[] = [];
   const hook = async (_: unknown, event: string): Promise<void> => void hooks.push(event);
-  const memento = { get: () => undefined, update: async () => undefined, keys: () => [] } as unknown as Memento;
-  const state = new SyncState(memento);
-  t.after(() => state.flush());
+  const state = new SyncState(new StateStore(path.join(root, 'state')));
+  t.after(() => state.dispose());
   const sftp = folderAsServer();
   const backups = new Backups(path.join(root, 'backups'));
   const service = new TransferService(

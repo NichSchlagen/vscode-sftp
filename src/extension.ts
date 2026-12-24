@@ -7,6 +7,7 @@ import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { HookRunner } from './hooks';
 import { TransferService } from './transfer';
+import { StateStore } from './stateStore';
 import { SyncState } from './syncState';
 import { WatcherManager } from './watcher';
 import { PendingUploads } from './pending';
@@ -28,7 +29,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   pool = new ConnectionPool(creds);
   const ownership = new OwnershipService(pool);
   const hooks = new HookRunner(pool);
-  const syncState = new SyncState(context.workspaceState);
+  const stateStore = new StateStore(path.join(context.globalStorageUri.fsPath, 'syncState'));
+  const syncState = new SyncState(stateStore, context.workspaceState);
+  syncState.onError = (err) => log.warn(vscode.l10n.t('Sync state not saved'), err);
   const backups = new Backups(path.join(context.globalStorageUri.fsPath, 'backups'));
   void backups.prune();
   const transfer = new TransferService(pool, ownership, hooks, syncState, backups);
@@ -46,7 +49,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     canSelectMany: true,
   });
   context.subscriptions.push(
-    { dispose: () => void syncState.flush() },
+    syncState,
     watchers,
     pending,
     vscode.window.registerFileDecorationProvider(pending),

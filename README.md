@@ -377,7 +377,8 @@ for root.
   a download asks the same about a file changed locally. Compare opens the diff and overwrites
   neither side. For a folder or a sync in one direction, such files are listed in the preview,
   unchecked, even with "Transfer only". `downloadOnOpen` leaves a file with local changes alone.
-  The last sync's state is kept in the workspace and survives a restart of VS Code. A file that
+  The last sync's state is kept per folder on your machine, whether you open it alone or in a
+  workspace, and survives a restart of VS Code. A file that
   was never synced has no such state: the newer version overwrites the older one, so its first
   save uploads without asking. `conflictCheck: false` turns the check off, except in a sync in
   both directions
