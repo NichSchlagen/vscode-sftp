@@ -9,6 +9,8 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+## [0.10.1] - 2026-12-24
+
 ### Upgrading
 
 - A `.vscode/sftp.json` that sits on a server and was used by opening its folder as a workspace
@@ -279,7 +281,8 @@ configuration format may change in a minor release; such a change is listed unde
 - `owner` and `group` for uploaded files and created folders, by name or numeric ID,
   resolved with `id` and `getent`.
 
-[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.10.1...HEAD
+[0.10.1]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.10.1
 [0.10.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.10.0
 [0.9.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.9.0
 [0.8.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.8.0
