@@ -9,7 +9,17 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Upgrading
+
+- `"agent": "pageant"` no longer works: `ssh2` 2 removed its support for PuTTY's Pageant. It
+  was never documented here. On Windows, `"agent": true` uses the OpenSSH agent. Pageant 0.75
+  and later can also offer its keys on a named pipe (`--openssh-config`), whose path `agent`
+  accepts.
+
 ### Changed
+
+- `ssh2` is updated from 1 to 2. Connections now offer the post-quantum key exchange
+  `mlkem768x25519-sha256`, which OpenSSH 9.9 and later choose by default.
 
 - The README and this changelog are in English. The extension's interface is unchanged and
   still follows VS Code's display language, English or German.
