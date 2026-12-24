@@ -684,7 +684,9 @@ export class TransferService {
           this.syncState.delete(this.scope(profile), rel);
         }
         for (const dir of obsoleteDirs) {
-          await fs.promises.rm(this.localAbs(profile, dir), { recursive: true, force: true }).catch(() => undefined);
+          await fs.promises.rmdir(this.localAbs(profile, dir)).catch((err) =>
+            log.warn(vscode.l10n.t('Directory not deleted: {0}', dir), err),
+          );
         }
       }
       const summary = mirror

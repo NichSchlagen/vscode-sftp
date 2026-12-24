@@ -36,6 +36,10 @@ configuration format may change in a minor release; such a change is listed unde
   nothing is left in it, so a folder still holding ignored files stays, with a warning in the
   log. The first sync after updating learns which folders exist, so a folder deleted before
   then comes back once more.
+- A mirror sync from remote to local no longer deletes files the preview did not show. A local
+  folder missing on the server was deleted with everything in it, ignored files included, and
+  with an own `ignore` list that left out `.vscode` that took `.vscode/sftp.json` too. Now
+  such a folder goes only once it is empty, as in the other directions.
 
 ### Security
 
