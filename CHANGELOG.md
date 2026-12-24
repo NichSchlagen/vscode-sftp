@@ -15,6 +15,10 @@ configuration format may change in a minor release; such a change is listed unde
   upload of a single file. A transfer that would overwrite a change the other side does not
   have now asks first. For the old behaviour, set `"conflictCheck": false` in
   `.vscode/sftp.json`.
+- An `ignore` pattern such as `node_modules/**` no longer makes a sync skip folders of that name
+  further down, such as `packages/app/node_modules`. To skip them at any depth, write
+  `node_modules` or `**/node_modules/**`. Check the preview of the first mirror sync after
+  updating, which may list files in such folders for deletion.
 
 ### Changed
 
@@ -33,6 +37,9 @@ configuration format may change in a minor release; such a change is listed unde
   other upload does. Dropping a project folder also uploaded `.git` and `node_modules`, and a
   `.git` in a web root can give away the source. If the list skips everything that was
   dropped, a message says so.
+- An `ignore` pattern such as `cache/**` means the `cache` folder at the project root
+  everywhere, as in `.gitignore`. Upload on save read it that way, but a sync and a folder
+  transfer also skipped `src/cache` without a word, so files uploaded on save were never synced.
 
 ### Security
 

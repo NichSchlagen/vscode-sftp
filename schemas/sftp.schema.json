@@ -182,7 +182,7 @@
           "type": "array",
           "items": { "type": "string" },
           "default": [".git", ".vscode", ".DS_Store"],
-          "description": "Glob-Muster (gitignore-ähnlich), die bei Upload/Download/Sync übersprungen werden. Unterstützt: \"**\"-Globs (z. B. \"**/*.log\"), Negation mit \"!\" zum Wiederaufnehmen (z. B. \"cache/**\" + \"!cache/cleanup.php\"), führendes \"/\" verankert am Projektstamm, Muster ohne \"/\" gelten in jeder Tiefe. Die letzte passende Regel gewinnt; unterhalb eines ignorierten Verzeichnisses ist keine Wiederaufnahme möglich. Die Datei .vscode/sftp.json wird immer ignoriert."
+          "description": "Glob-Muster (gitignore-ähnlich), die bei Upload/Download/Sync übersprungen werden. Unterstützt: \"**\"-Globs (z. B. \"**/*.log\"), Negation mit \"!\" zum Wiederaufnehmen (z. B. \"cache/**\" + \"!cache/cleanup.php\"), führendes \"/\" verankert am Projektstamm, Muster ohne \"/\" gelten in jeder Tiefe, Muster mit \"/\" (auch \"cache/**\") ab dem Projektstamm. Die letzte passende Regel gewinnt; unterhalb eines ignorierten Verzeichnisses ist keine Wiederaufnahme möglich. Die Datei .vscode/sftp.json wird immer ignoriert."
         },
         "watcher": {
           "type": "object",

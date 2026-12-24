@@ -24,7 +24,7 @@ const MM_OPTS = { dot: true } as const;
  * Übersetzt Ignore-Muster in Regeln:
  * - "!muster" negiert (Datei wird wieder aufgenommen, sofern kein Elternordner ignoriert ist),
  * - Muster ohne "/" gelten in jeder Tiefe (wie .gitignore),
- * - führendes "/" verankert am Projektstamm,
+ * - führendes "/" verankert am Projektstamm, ebenso ein "/" im Muster ("foo/**"),
  * - Muster, die ein Verzeichnis treffen, erfassen auch dessen Inhalt.
  */
 function compileIgnore(patterns: string[]): IgnoreRule[] {
@@ -54,9 +54,6 @@ function compileIgnore(patterns: string[]): IgnoreRule[] {
       const base = p.slice(0, -3);
       if (base) {
         dirMatchers.push(new Minimatch(base, MM_OPTS));
-        if (!anchored && !base.includes('/')) {
-          dirMatchers.push(new Minimatch(`**/${base}`, MM_OPTS));
-        }
       }
     }
     rules.push({ negated, matchers, dirMatchers });

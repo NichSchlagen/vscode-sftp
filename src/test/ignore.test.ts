@@ -58,3 +58,16 @@ test('the sftp.json of a project in a subfolder is ignored too, even taken back 
   assert.equal(m.isIgnored('sftp.json'), false);
   assert.equal(m.isIgnored('my.vscode/sftp.json'), false);
 });
+
+test('a pattern with a slash applies from the root, to the folder walk as to the files', () => {
+  const rooted = new IgnoreMatcher(['cache/**']);
+  assert.equal(rooted.shouldPruneDir('cache'), true);
+  assert.equal(rooted.isIgnored('src/cache/x'), false);
+  assert.equal(rooted.shouldPruneDir('src/cache'), false);
+  for (const pattern of ['cache', '**/cache/**']) {
+    const anywhere = new IgnoreMatcher([pattern]);
+    assert.equal(anywhere.isIgnored('src/cache/x'), true);
+    assert.equal(anywhere.shouldPruneDir('src/cache'), true);
+    assert.equal(anywhere.shouldPruneDir('cache'), true);
+  }
+});

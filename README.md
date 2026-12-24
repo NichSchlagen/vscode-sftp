@@ -133,7 +133,8 @@ The `ignore` list works like `.gitignore`:
 
 - `**` globs, such as `**/*.log` or `**/node_modules/**`
 - A pattern without `/` (`.DS_Store`, `*.tmp`) applies at any depth
-- A leading `/` anchors the pattern at the project root (`/build`)
+- A leading `/` anchors the pattern at the project root (`/build`), and so does a `/` inside it:
+  `cache/**` is the `cache` at the root, `**/cache/**` or plain `cache` is one at any depth
 - `!pattern` takes back a path an earlier pattern ignored; the last matching rule wins
 - A pattern that matches a folder ignores everything in it, and nothing below an ignored
   folder can be taken back with `!`. To keep single files of a folder, ignore its contents
