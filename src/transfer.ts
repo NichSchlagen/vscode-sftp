@@ -395,7 +395,7 @@ export class TransferService {
         if (conflictMtime !== undefined) {
           const when = new Date(conflictMtime * 1000).toLocaleString();
           const overwriteLabel = vscode.l10n.t('Overwrite');
-          const downloadFirstLabel = vscode.l10n.t('Download first');
+          const compareLabel = vscode.l10n.t('Compare');
           const choice = await vscode.window.showWarningMessage(
             vscode.l10n.t(
               'Conflict: "{0}" was changed on the server since the last sync ({1}). How to proceed?',
@@ -404,15 +404,11 @@ export class TransferService {
             ),
             { modal: true },
             overwriteLabel,
-            downloadFirstLabel,
+            compareLabel,
           );
-          if (choice === downloadFirstLabel) {
-            await this.getFile(sftp, profile, rel);
-            vscode.window.setStatusBarMessage(
-              `$(cloud-download) ${vscode.l10n.t('{0} downloaded (conflict)', rel)}`,
-              5000,
-            );
-            return;
+          if (choice === compareLabel) {
+            // Neither side is overwritten: the diff shows both, and the next save asks again.
+            await vscode.commands.executeCommand('sftp.diff', vscode.Uri.file(localPath));
           }
           if (choice !== overwriteLabel) {
             log.info(vscode.l10n.t('Upload canceled (conflict): {0}', rel));

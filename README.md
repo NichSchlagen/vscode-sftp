@@ -334,8 +334,8 @@ write `sudo …` into the command for root.
   planned upload, download and **deletion** is listed before anything happens. **Mirror**
   always shows the preview.
 - **Conflict protection (`conflictCheck: true`):** if a file changed on the server since the
-  last sync, the extension asks before overwriting it (overwrite / download first / cancel),
-  which protects other people's changes. The last sync's state is kept in the workspace and
+  last sync, the extension asks before overwriting it (overwrite / compare / cancel), which
+  protects other people's changes. Compare opens the diff and overwrites neither side. The last sync's state is kept in the workspace and
   survives a restart of VS Code.
 - **Sync in both directions:** only the side that changed is copied, and a file or folder
   deleted on one side is deleted on the other. A folder goes only once nothing is left in it,

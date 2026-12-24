@@ -55,6 +55,9 @@ configuration format may change in a minor release; such a change is listed unde
   used instead, so a key on a jump host with a passphrase of its own could not log in.
 - The `beforeUpload` hook runs before every upload: a single file, upload on save, the
   watcher, "Upload here" and a sync that uploads something. It ran only before a folder upload.
+- The conflict question before an upload offers *Compare* instead of *Download first*.
+  *Download first* wrote the server's version over the file just saved, so the local change was
+  gone without a copy. *Compare* opens the diff and changes neither side.
 
 ### Security
 
