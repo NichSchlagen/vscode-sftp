@@ -40,6 +40,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D11** | [What is not uploaded yet is read from the stored state](d11-pending-uploads-from-the-stored-state.md) |
 | **D12** | [A backup before the server loses a version](d12-a-backup-before-the-server-loses-a-version.md) |
 | **D13** | [A guarded profile takes nothing automatically](d13-guarded-profiles.md) |
+| **D14** | [The sync state belongs to the folder, not to the workspace](d14-one-sync-state-per-folder.md) |
 
 D1 to D8 were written down after the fact, when the repository took on the shape it has now.
 The decisions themselves are older and the code already followed them; the records say why.

@@ -1,6 +1,7 @@
 # D11 — What is not uploaded yet is read from the stored state, not asked of the server
 
 - Decided: 2026-12-24
+- Amended by: [D14](d14-one-sync-state-per-folder.md)
 
 The explorer marks every file whose local version is not on the server yet, and one command
 uploads them all, after the usual preview. Both come from comparing the local files with the

@@ -1,6 +1,7 @@
 # D5 — A sync remembers the state both sides last agreed on
 
 - Decided: 2026-11-06
+- Amended by: [D14](d14-one-sync-state-per-folder.md)
 
 After every transfer, the extension stores per file what both sides looked like: the local
 modification time, the remote one, and the size. That stored state is the third side of a
