@@ -30,6 +30,7 @@
   "command.sftpExplorer.newFolder": "New Folder…",
   "command.sftpExplorer.chmod": "Change Permissions (chmod)…",
   "command.sftpExplorer.copyPath": "Copy Remote Path",
+  "view.sftpPending.name": "Not Uploaded",
   "view.sftpExplorer.name": "Remote Explorer",
   "viewsWelcome.sftpExplorer": "No SFTP configuration found.\n[Create Configuration](command:sftp.createConfig)\nCreate a \".vscode/sftp.json\" file in your project to get started.",
   "config.sftp.logLevel.description": "Verbosity of the SFTP log in the Output panel.",

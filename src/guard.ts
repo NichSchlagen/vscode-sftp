@@ -8,7 +8,7 @@ const POLL = 300;
 const GIVE_UP = 60_000;
 
 /** The Git folder of the repository around dir, through the .git file of a worktree or submodule too. */
-async function gitDir(dir: string): Promise<string | undefined> {
+export async function gitDir(dir: string): Promise<string | undefined> {
   for (let at = dir; ; at = path.dirname(at)) {
     const git = path.join(at, '.git');
     const stats = await fs.promises.stat(git).catch(() => undefined);
@@ -49,6 +49,13 @@ export async function currentBranch(dir: string): Promise<string | undefined> {
     await new Promise((done) => setTimeout(done, POLL));
   }
   return undefined;
+}
+
+/** The branch, and whether this profile is protected or takes no uploads from that branch. */
+export async function guardState(profile: Profile): Promise<{ branch: string | undefined; guarded: boolean }> {
+  const branch = await currentBranch(profile.localRoot);
+  const { protected: isProtected, branches } = profile.config;
+  return { branch, guarded: isProtected || (branches !== undefined && (branch === undefined || !branches.includes(branch))) };
 }
 
 /** Why this profile's server is not to be changed without a question (D13), or undefined. */

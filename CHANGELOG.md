@@ -9,6 +9,11 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Added
+
+- *Not Uploaded* in the side bar lists the files not on the server yet, by profile, with the Git
+  branch of each folder. One file or all of them can be uploaded from there.
+
 ### Changed
 
 - With several profiles, commands apply to the one the open file belongs to instead of asking

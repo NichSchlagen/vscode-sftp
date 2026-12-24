@@ -12,6 +12,7 @@ import { SyncState } from './syncState';
 import { WatcherManager } from './watcher';
 import { PendingUploads } from './pending';
 import { Backups } from './backup';
+import { PendingView } from './pendingView';
 import { StatusBar } from './statusBar';
 import { RemoteExplorer } from './explorer';
 import { SftpFileSystemProvider } from './fsProvider';
@@ -37,6 +38,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const transfer = new TransferService(pool, ownership, hooks, syncState, backups);
   const watchers = new WatcherManager(transfer);
   const pending = new PendingUploads(configs, transfer, syncState);
+  const pendingView = new PendingView(configs, pending);
   const statusBar = new StatusBar(context, pending);
   const explorer = new RemoteExplorer(configs, pool, transfer);
   const fsProvider = new SftpFileSystemProvider(configs, pool, ownership, backups);
@@ -53,7 +55,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     watchers,
     pending,
     vscode.window.registerFileDecorationProvider(pending),
-    pending.onDidChange(() => statusBar.update(configs, activeTransfers)),
+    pendingView,
+    vscode.window.registerTreeDataProvider('sftpPending', pendingView),
+    pending.onDidChange(() => {
+      statusBar.update(configs, activeTransfers);
+      pendingView.refresh();
+    }),
     vscode.workspace.registerFileSystemProvider('sftp', fsProvider, { isCaseSensitive: true }),
     explorer.view,
   );
@@ -81,6 +88,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       ownership.clearCache();
       watchers.setup(configs.profiles);
       pending.setup(configs.profiles);
+      void pendingView.setup(configs.profiles);
       statusBar.update(configs, activeTransfers);
       explorer.refresh();
     }),

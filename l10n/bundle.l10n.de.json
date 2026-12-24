@@ -266,5 +266,6 @@
   "\"{0}\" is protected: nothing is uploaded on save.": "\"{0}\" ist geschützt: Beim Speichern wird nichts hochgeladen.",
   "Upload to {0}": "Nach {0} hochladen",
   "Protected: asks before every change": "Geschützt: fragt vor jeder Änderung",
-  "Sync state not saved": "Sync-Stand nicht gespeichert"
+  "Sync state not saved": "Sync-Stand nicht gespeichert",
+  "locked": "gesperrt"
 }

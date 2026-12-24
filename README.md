@@ -419,6 +419,10 @@ bar shows how many there are. The arrow stays until the file is uploaded, throug
 upload and a restart of VS Code. **SFTP: Upload Changed Files** lists them in the preview and
 uploads what is checked; a file that also changed on the server starts unchecked.
 
+In the side bar, **Not Uploaded** lists these files by profile, with the folder's Git branch and
+whether the profile is locked ([protected, or on the wrong branch](#protected-profiles-protected--branches)).
+From there you can upload one file or all of them, and compare a file with the server.
+
 The arrow comes from the state kept after the last transfer, so it works offline and does not
 ask the server ([D11](docs/decisions/d11-pending-uploads-from-the-stored-state.md)):
 

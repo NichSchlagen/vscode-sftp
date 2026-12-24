@@ -6,6 +6,7 @@ import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { TransferService } from './transfer';
 import { PendingUploads } from './pending';
+import { PendingNode } from './pendingView';
 import { Backup, Backups } from './backup';
 import { RemoteExplorer, RemoteNode } from './explorer';
 import { confirmGuarded, guardReason } from './guard';
@@ -138,6 +139,10 @@ async function resolveLocalTarget(
   configs: ConfigManager,
   arg: unknown,
 ): Promise<{ profile: Profile; fsPath: string } | undefined> {
+  const { profile: owner, rel } = (arg ?? {}) as Partial<PendingNode>;
+  if (owner instanceof Profile && rel !== undefined) {
+    return { profile: owner, fsPath: path.join(owner.localRoot, ...rel.split('/')) };
+  }
   const uri = arg instanceof vscode.Uri ? arg : undefined;
   const target = uri ?? vscode.window.activeTextEditor?.document.uri;
   if (!target || target.scheme !== 'file') {

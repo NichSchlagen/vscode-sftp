@@ -4,6 +4,7 @@ import * as assert from 'node:assert/strict';
 import * as vscode from 'vscode';
 import { profileOfEditor } from '../commands';
 import { ConfigManager, Profile, ResolvedConfig } from '../config';
+import { PendingView } from '../pendingView';
 
 test('an sftp.json in a server folder of the workspace is not read: it could run commands here', async () => {
   const folder = (scheme: string, name: string) => ({
@@ -41,4 +42,16 @@ test('the open file decides the profile, unless two have the same folder', () =>
   assert.equal(profileOfEditor(configs), undefined);
   open(undefined);
   assert.equal(profileOfEditor(configs), undefined);
+});
+
+test('the overview lists every profile with its files, and says when it is locked', async () => {
+  const shop = profile('shop', '/nowhere/shop', { protected: true });
+  const pending = { list: () => ['a.txt', 'src/b.txt'], count: () => 2 };
+  const view = new PendingView({ profiles: [shop] } as never, pending as never);
+  const [root] = view.getChildren();
+  assert.equal((await view.getTreeItem(root)).description, 'folder · locked · ↑2');
+  const files = view.getChildren(root);
+  assert.deepEqual(files.map((node) => node.rel), ['a.txt', 'src/b.txt']);
+  const item = await view.getTreeItem(files[1]);
+  assert.deepEqual([item.label, item.description], ['b.txt', 'src']);
 });

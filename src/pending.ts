@@ -84,6 +84,11 @@ export class PendingUploads implements vscode.FileDecorationProvider, vscode.Dis
     }
   }
 
+  /** Relative paths, sorted. */
+  list(profile: Profile): string[] {
+    return [...(this.trackers.find((tracker) => tracker.profile === profile)?.pending ?? [])].sort();
+  }
+
   count(profile: Profile): number {
     return this.trackers.find((tracker) => tracker.profile === profile)?.pending.size ?? 0;
   }
