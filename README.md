@@ -327,12 +327,13 @@ login user: write `sudo …` into the command for root.
   last sync, the extension asks before overwriting it (overwrite / download first / cancel),
   which protects other people's changes. The last sync's state is kept in the workspace and
   survives a restart of VS Code.
-- **Sync in both directions:** only the side that changed is copied, and a file deleted on
-  one side is deleted on the other. A file changed on **both** sides, or changed on one and
-  deleted on the other, is a **conflict**: it starts unchecked; check it with the diff
-  button, and checking it takes the newer or the remaining version. Deletions and conflicts
-  are always shown for confirmation. A file with no known state, before its first sync, falls
-  back to newest wins, and nothing is deleted.
+- **Sync in both directions:** only the side that changed is copied, and a file or folder
+  deleted on one side is deleted on the other. A folder goes only once nothing is left in it,
+  so one that still holds ignored files stays, with a warning in the log. A file changed on
+  **both** sides, or changed on one and deleted on the other, is a **conflict**: it starts
+  unchecked; check it with the diff button, and checking it takes the newer or the remaining
+  version. Deletions and conflicts are always shown for confirmation. A file with no known
+  state, before its first sync, falls back to newest wins, and nothing without one is deleted.
 
 ## Commands
 

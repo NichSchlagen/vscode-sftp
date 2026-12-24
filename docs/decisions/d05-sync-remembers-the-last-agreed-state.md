@@ -27,3 +27,10 @@ survives a restart, which is also what lets `conflictCheck` work after one.
 **Obligation.** The planning is a pure function in `src/syncState.ts` with unit tests for
 every case above. SFTP times are whole seconds, so every comparison allows one second either
 way.
+
+## Where this stands
+
+Folders are remembered the same way, under their path with a trailing slash and no times, so
+a folder deleted on one side is deleted on the other instead of being created again
+(`planDirs`). It is removed with `rmdir` once nothing is left in it, never recursively, so
+files the sync ignores are never deleted with it (`emptyAfter`).

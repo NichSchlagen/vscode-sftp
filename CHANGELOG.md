@@ -28,6 +28,15 @@ configuration format may change in a minor release; such a change is listed unde
 - Building the extension from source needs Node 22 or newer, which `vsce` 4 requires. The
   extension itself still runs on VS Code 1.85 and later.
 
+### Fixed
+
+- A sync in both directions carries a deleted folder across, as it already did for files. A
+  folder deleted on one side was created again there instead of being deleted on the other;
+  now it is deleted on the other side, shown in the preview like a file. It goes only once
+  nothing is left in it, so a folder still holding ignored files stays, with a warning in the
+  log. The first sync after updating learns which folders exist, so a folder deleted before
+  then comes back once more.
+
 ### Security
 
 - `minimatch` is updated from 9 to 11, and with it `brace-expansion` from 2 to 5. Both had

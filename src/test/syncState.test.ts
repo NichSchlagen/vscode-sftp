@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
 import type { Memento } from 'vscode';
-import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, planBoth } from '../syncState';
+import { BaseEntry, LocalFiles, RemoteFiles, SyncState, conflictWinner, dirKey, emptyAfter, planBoth, planDirs } from '../syncState';
 
 const T = 1_700_000_000; // Basiszeit in Sekunden
 const lf = (entries: Record<string, [size: number, mtimeSec: number]>): LocalFiles =>
@@ -96,4 +96,56 @@ test('SyncState überlebt einen Neustart (neue Instanz, gleicher Speicher)', asy
   assert.deepEqual([...second.entries('scope').keys()], ['b']);
   assert.deepEqual(second.get('scope', 'b'), { l: 1, r: 2, s: 3 });
   assert.equal(second.get('other', 'b'), undefined);
+});
+
+const dirBase = (...dirs: string[]): Map<string, BaseEntry> =>
+  new Map(dirs.map((dir) => [dirKey(dir), { l: 0, r: 0, s: 0 }]));
+
+test('folders: one side only and never synced is new, and is created on the other side', () => {
+  const plan = planDirs(new Set(['a', 'both']), new Set(['b', 'both']), new Map());
+  assert.deepEqual(plan.createRemote, ['a']);
+  assert.deepEqual(plan.createLocal, ['b']);
+  assert.deepEqual(plan.inSync, ['both']);
+  assert.deepEqual([...plan.deleteLocal, ...plan.deleteRemote], []);
+});
+
+test('folders: synced before and now gone on one side is deleted on the other', () => {
+  const plan = planDirs(new Set(['goneRemote']), new Set(['goneLocal']), dirBase('goneRemote', 'goneLocal'));
+  assert.deepEqual(plan.deleteLocal, ['goneRemote']);
+  assert.deepEqual(plan.deleteRemote, ['goneLocal']);
+  assert.deepEqual([...plan.createLocal, ...plan.createRemote], []);
+});
+
+test('folders: deletions come deepest first, so a parent is emptied before it is removed', () => {
+  const plan = planDirs(new Set(), new Set(['a', 'a/b', 'a/b/c']), dirBase('a', 'a/b', 'a/b/c'));
+  assert.deepEqual(plan.deleteRemote, ['a/b/c', 'a/b', 'a']);
+});
+
+test('folders: synced before and gone on both sides only leaves the stored state', () => {
+  const plan = planDirs(new Set(), new Set(), dirBase('x'));
+  assert.deepEqual(plan.gone, ['x']);
+});
+
+test('planBoth leaves folder entries of the stored state alone', () => {
+  const b = new Map([...base({ f: [1, T, T] }), ...dirBase('d')]);
+  const plan = planBoth(lf({ f: [1, T] }), rf({ f: [1, T] }), b);
+  assert.deepEqual(plan.inSync, ['f']);
+  assert.deepEqual(plan.gone, []);
+});
+
+test('deleteTree removes a folder entry together with the files below it', () => {
+  const state = new SyncState(new FakeMemento());
+  state.set('scope', 'a/x', { l: 1, r: 2, s: 3 });
+  state.set('scope', dirKey('a'), { l: 0, r: 0, s: 0 });
+  state.set('scope', dirKey('a/b'), { l: 0, r: 0, s: 0 });
+  state.deleteTree('scope', 'a');
+  assert.deepEqual([...state.entries('scope').keys()], []);
+});
+
+test('a folder is deleted only if nothing stays in it', () => {
+  const present = ['a/x', 'a/', 'a/keep/', 'b/y', 'b/', 'ab/', 'c/'];
+  // a: its subfolder was unchecked. b: its file was unchecked. c: empty. ab: only shares a prefix with a.
+  const chosen = new Set(['a/x', 'a/', 'b/', 'c/']);
+  assert.deepEqual(emptyAfter(['a', 'b', 'c'], present, chosen), ['c']);
+  assert.deepEqual(emptyAfter(['a', 'a/keep'], present, new Set([...chosen, 'a/keep/'])), ['a/keep', 'a']);
 });

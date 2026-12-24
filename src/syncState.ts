@@ -45,6 +45,7 @@ export interface BothPlan {
 export function planBoth(local: LocalFiles, remote: RemoteFiles, base: Map<string, BaseEntry>): BothPlan {
   const plan: BothPlan = { upload: [], download: [], deleteLocal: [], deleteRemote: [], conflicts: [], inSync: [], gone: [] };
   for (const rel of new Set([...local.keys(), ...remote.keys(), ...base.keys()])) {
+    if (isDirKey(rel)) continue;
     const l = local.get(rel);
     const r = remote.get(rel);
     const b = base.get(rel);
@@ -74,6 +75,59 @@ export function planBoth(local: LocalFiles, remote: RemoteFiles, base: Map<strin
     }
   }
   return plan;
+}
+
+/**
+ * A folder is remembered in the same map as the files, under its path with a
+ * trailing slash, so deleteTree() drops it together with what was below it.
+ */
+export const dirKey = (dir: string): string => `${dir}/`;
+const isDirKey = (key: string): boolean => key.endsWith('/');
+const deepestFirst = (a: string, b: string): number => b.split('/').length - a.split('/').length || a.localeCompare(b);
+
+export interface DirPlan {
+  /** Only here and never synced: new, so the other side gets it. */
+  createRemote: string[];
+  createLocal: string[];
+  /** Only on the other side, but synced before: deleted here, so delete it there. */
+  deleteRemote: string[];
+  deleteLocal: string[];
+  inSync: string[];
+  /** Remembered, but on neither side any more. */
+  gone: string[];
+}
+
+/** The three-way comparison of planBoth, for folders. Deletions come deepest first. */
+export function planDirs(local: Set<string>, remote: Set<string>, base: Map<string, BaseEntry>): DirPlan {
+  const plan: DirPlan = { createRemote: [], createLocal: [], deleteRemote: [], deleteLocal: [], inSync: [], gone: [] };
+  const baseDirs = [...base.keys()].filter(isDirKey).map((key) => key.slice(0, -1));
+  for (const dir of new Set([...local, ...remote, ...baseDirs])) {
+    const synced = base.has(dirKey(dir));
+    if (local.has(dir) && remote.has(dir)) {
+      plan.inSync.push(dir);
+    } else if (local.has(dir)) {
+      (synced ? plan.deleteLocal : plan.createRemote).push(dir);
+    } else if (remote.has(dir)) {
+      (synced ? plan.deleteRemote : plan.createLocal).push(dir);
+    } else {
+      plan.gone.push(dir);
+    }
+  }
+  plan.deleteRemote.sort(deepestFirst);
+  plan.deleteLocal.sort(deepestFirst);
+  plan.createRemote.sort();
+  plan.createLocal.sort();
+  return plan;
+}
+
+/**
+ * Of the folders chosen for deletion, those nothing stays in: `present` is every
+ * file and dirKey() on that side, `chosen` the deletions picked there. Deepest
+ * first, whatever order the picks came back in, so rmdir empties a parent last.
+ */
+export function emptyAfter(dirs: string[], present: string[], chosen: Set<string>): string[] {
+  const kept = present.filter((rel) => !chosen.has(rel));
+  return dirs.filter((dir) => !kept.some((rel) => rel.startsWith(dirKey(dir)))).sort(deepestFirst);
 }
 
 /** Ausgewählter Konflikt: die vorhandene bzw. neuere Seite gewinnt. */

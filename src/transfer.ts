@@ -10,7 +10,10 @@ import { HookRunner } from './hooks';
 import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
-import { SyncState, conflictWinner, localIsNewer, planBoth, remoteIsNewer, sec } from './syncState';
+import { SyncState, conflictWinner, dirKey, emptyAfter, localIsNewer, planBoth, planDirs, remoteIsNewer, sec } from './syncState';
+
+// What the stored state holds for a folder: only that it was there on both sides.
+const DIR_ENTRY = { l: 0, r: 0, s: 0 };
 
 interface PlanSection {
   icon: string;
@@ -78,12 +81,14 @@ export class TransferService {
       items.push({ label: `${section.label} (${section.items.length})`, kind: vscode.QuickPickItemKind.Separator });
       for (const rel of section.items) {
         const both = where(rel) === 'both';
+        // A folder is listed by its path with a trailing slash, and has nothing to open.
+        const folder = rel.endsWith('/');
         items.push({
-          label: `$(${section.icon}) ${path.posix.basename(rel)}`,
+          label: `$(${section.icon}) ${path.posix.basename(rel)}${folder ? '/' : ''}`,
           description: path.posix.dirname(rel) === '.' ? '' : path.posix.dirname(rel),
           rel,
           section: index,
-          buttons: [both ? diffButton : openButton],
+          buttons: folder ? [] : [both ? diffButton : openButton],
         });
       }
     });
@@ -713,7 +718,9 @@ export class TransferService {
       ]);
 
       const scope = this.scope(profile);
-      const plan = planBoth(local.files, remote.files, this.syncState.entries(scope));
+      const baseline = this.syncState.entries(scope);
+      const plan = planBoth(local.files, remote.files, baseline);
+      const dirPlan = planDirs(local.dirs, remote.dirs, baseline);
       for (const rel of plan.inSync) {
         const l = local.files.get(rel)!;
         this.syncState.set(scope, rel, { l: sec(l.mtimeMs), r: remote.files.get(rel)!.mtime, s: l.size });
@@ -721,8 +728,17 @@ export class TransferService {
       for (const rel of plan.gone) {
         this.syncState.delete(scope, rel);
       }
+      for (const dir of dirPlan.inSync) {
+        this.syncState.set(scope, dirKey(dir), DIR_ENTRY);
+      }
+      for (const dir of dirPlan.gone) {
+        this.syncState.delete(scope, dirKey(dir));
+      }
 
       let { upload: toUpload, download: toDownload, conflicts, deleteRemote, deleteLocal } = plan;
+      // Folders go among the deletions of their side, after the files, with a trailing slash.
+      deleteRemote = [...deleteRemote.sort(), ...dirPlan.deleteRemote.map(dirKey)];
+      deleteLocal = [...deleteLocal.sort(), ...dirPlan.deleteLocal.map(dirKey)];
       if (preview || conflicts.length > 0 || deleteRemote.length > 0 || deleteLocal.length > 0) {
         const picked = await this.presentPlan(
           profile,
@@ -736,8 +752,8 @@ export class TransferService {
               items: conflicts.sort(),
               preselect: false,
             },
-            { icon: 'trash', label: vscode.l10n.t('delete remote (deleted locally)'), items: deleteRemote.sort() },
-            { icon: 'trash', label: vscode.l10n.t('delete local (deleted on server)'), items: deleteLocal.sort() },
+            { icon: 'trash', label: vscode.l10n.t('delete remote (deleted locally)'), items: deleteRemote },
+            { icon: 'trash', label: vscode.l10n.t('delete local (deleted on server)'), items: deleteLocal },
           ],
           (rel) => TransferService.where(rel, local.files, remote.files),
         );
@@ -755,12 +771,31 @@ export class TransferService {
         }
       }
 
-      // shortcut: Ordner werden nur angelegt, nie gelöscht – nach Lösch-Weitergabe bleiben leere Ordner stehen.
-      for (const dir of [...local.dirs].filter((d) => !remote.dirs.has(d)).sort()) {
+      const isDir = (rel: string): boolean => rel.endsWith('/');
+      const chosenRemote = new Set(deleteRemote);
+      const chosenLocal = new Set(deleteLocal);
+      // A folder is deleted only if nothing stays in it on that side: no file or
+      // folder that was unchecked, kept for a conflict, or new there.
+      const deleteRemoteDirs = emptyAfter(
+        deleteRemote.filter(isDir).map((d) => d.slice(0, -1)),
+        [...remote.files.keys(), ...[...remote.dirs].map(dirKey)],
+        chosenRemote,
+      );
+      const deleteLocalDirs = emptyAfter(
+        deleteLocal.filter(isDir).map((d) => d.slice(0, -1)),
+        [...local.files.keys(), ...[...local.dirs].map(dirKey)],
+        chosenLocal,
+      );
+      deleteRemote = deleteRemote.filter((r) => !isDir(r));
+      deleteLocal = deleteLocal.filter((r) => !isDir(r));
+
+      for (const dir of dirPlan.createRemote) {
         await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
+        this.syncState.set(scope, dirKey(dir), DIR_ENTRY);
       }
-      for (const dir of [...remote.dirs].filter((d) => !local.dirs.has(d)).sort()) {
+      for (const dir of dirPlan.createLocal) {
         await fs.promises.mkdir(this.localAbs(profile, dir), { recursive: true });
+        this.syncState.set(scope, dirKey(dir), DIR_ENTRY);
       }
       await this.uploadMany(sftp, profile, toUpload, progress, token);
       await this.downloadMany(sftp, profile, toDownload, progress, token);
@@ -774,12 +809,35 @@ export class TransferService {
         await fs.promises.rm(this.localAbs(profile, rel), { force: true });
         this.syncState.delete(scope, rel);
       }
+      // rmdir, not a recursive delete: a folder still holding ignored files stays,
+      // with a warning, rather than losing files the sync never looked at.
+      let deletedDirs = 0;
+      for (const dir of deleteRemoteDirs) {
+        TransferService.checkCancelled(token);
+        try {
+          await ops.rmdir(sftp, this.remoteAbs(profile, dir));
+          this.syncState.deleteTree(scope, dir);
+          deletedDirs++;
+        } catch (err) {
+          log.warn(vscode.l10n.t('Directory not deleted: {0}', dir), err);
+        }
+      }
+      for (const dir of deleteLocalDirs) {
+        TransferService.checkCancelled(token);
+        try {
+          await fs.promises.rmdir(this.localAbs(profile, dir));
+          this.syncState.deleteTree(scope, dir);
+          deletedDirs++;
+        } catch (err) {
+          log.warn(vscode.l10n.t('Directory not deleted: {0}', dir), err);
+        }
+      }
 
       const summary = vscode.l10n.t(
         'Sync: Both directions: {0} uploaded, {1} downloaded, {2} deleted',
         toUpload.length,
         toDownload.length,
-        deleteRemote.length + deleteLocal.length,
+        deleteRemote.length + deleteLocal.length + deletedDirs,
       );
       log.info(summary);
       vscode.window.setStatusBarMessage(`$(check) ${summary}`, 6000);
