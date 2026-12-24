@@ -65,6 +65,10 @@ configuration format may change in a minor release; such a change is listed unde
   connection.
 - A file whose name starts with two dots, such as `..env.example`, counts as part of the project
   and is transferred. It was taken for a path outside the project and skipped.
+- *Upload here* and drag and drop in the remote explorer upload like every other upload: with
+  `useTempFile` through a temporary file, and with the local time stamp. A file of the project
+  put at its own place is remembered, so the next sync in both directions no longer takes it
+  for a conflict.
 
 ### Security
 

@@ -235,14 +235,20 @@ export class TransferService {
   }
 
   /** Einzelne Datei hochladen, Remote-mtime angleichen und owner/group setzen. */
-  private async putFile(sftp: SFTPWrapper, profile: Profile, rel: string): Promise<void> {
-    const localPath = this.localAbs(profile, rel);
-    const remotePath = this.remoteAbs(profile, rel);
+  private putFile(sftp: SFTPWrapper, profile: Profile, rel: string): Promise<void> {
+    return this.put(sftp, profile, this.localAbs(profile, rel), this.remoteAbs(profile, rel), rel);
+  }
+
+  /** Any local file to any remote path; the sync state is kept only for a project file put at its own place (rel). */
+  private async put(sftp: SFTPWrapper, profile: Profile, localPath: string, remotePath: string, rel?: string): Promise<void> {
     const dir = path.posix.dirname(remotePath);
     await this.ensureDir(sftp, profile, dir);
     const localStats = await fs.promises.stat(localPath);
     const mtime = sec(localStats.mtimeMs);
     const remember = async (timesSet: boolean): Promise<void> => {
+      if (rel === undefined) {
+        return;
+      }
       const r = timesSet ? mtime : (await ops.stat(sftp, remotePath)).mtime;
       this.syncState.set(this.scope(profile), rel, { l: mtime, r, s: localStats.size });
     };
@@ -264,7 +270,7 @@ export class TransferService {
       await ops.fastPut(sftp, localPath, tempPath);
       const timesSet = await ops.setTimes(sftp, tempPath, mtime);
       if (existing && !(await ops.copyAttrs(sftp, existing, tempPath))) {
-        log.warn(vscode.l10n.t('Permissions not kept: {0}', rel));
+        log.warn(vscode.l10n.t('Permissions not kept: {0}', remotePath));
       }
       await this.ownership.apply(sftp, profile, tempPath);
       await ops.replaceRename(sftp, tempPath, remotePath);
@@ -946,11 +952,12 @@ export class TransferService {
       const sftp = await this.pool.sftp(profile);
       await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });
       const stats = await fs.promises.stat(localFsPath);
+      // A file of the project put at its own place is an ordinary upload, so the next sync knows it.
+      const ownRel = (abs: string, target: string): string | undefined =>
+        profile.localToRemote(abs) === target ? profile.relFromLocal(abs) : undefined;
       if (stats.isFile()) {
-        await this.ensureDir(sftp, profile, remoteDir);
         const target = path.posix.join(remoteDir, name);
-        await ops.fastPut(sftp, localFsPath, target);
-        await this.ownership.apply(sftp, profile, target);
+        await this.put(sftp, profile, localFsPath, target, ownRel(localFsPath, target));
         return;
       }
       // Ordner rekursiv einsammeln
@@ -975,9 +982,7 @@ export class TransferService {
           limit(async () => {
             TransferService.checkCancelled(token);
             const target = path.posix.join(remoteDir, name, file.rel);
-            await this.ensureDir(sftp, profile, path.posix.dirname(target));
-            await ops.fastPut(sftp, file.abs, target);
-            await this.ownership.apply(sftp, profile, target);
+            await this.put(sftp, profile, file.abs, target, ownRel(file.abs, target));
             done++;
             progress?.report({ message: `${done}/${files.length} ${file.rel}`, increment: 100 / total });
           }),
