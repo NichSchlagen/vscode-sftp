@@ -12,6 +12,11 @@ node_modules/.bin/**
 node_modules/@types/**
 node_modules/typescript/**
 node_modules/@vscode/**
+# What node-gyp leaves behind when ssh2 builds its native modules: Makefiles,
+# object files and debug symbols that hold paths from the machine the package
+# was built on. Only the .node binaries are loaded at runtime.
+node_modules/**/build/**
+!node_modules/**/build/Release/*.node
 .editorconfig
 .gitattributes
 .gitignore

@@ -16,6 +16,12 @@ configuration format may change in a minor release; such a change is listed unde
 - A release is a GitHub release with the `.vsix` and its checksum attached, cut from a tag
   `vX.Y.Z`.
 
+### Security
+
+- The `.vsix` no longer carries what node-gyp leaves behind when it builds the native modules
+  of `ssh2`: Makefiles, object files and debug symbols, which held paths from the machine the
+  package was built on.
+
 ## [0.4.0] - 2026-11-06
 
 ### Added
