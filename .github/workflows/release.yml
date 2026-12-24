@@ -1,0 +1,80 @@
+name: Release
+
+# A tag is the trigger, so cutting a release is `git tag -s v0.5.0 && git push
+# --tags` and nothing else.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Publishing a package nobody has checked is worse than publishing none: the
+  # tag is permanent and a bad one has to be deleted rather than fixed. So the
+  # release runs all of CI on this tag itself, and publishes nothing until
+  # every job of it has passed.
+  ci:
+    name: CI
+    uses: ./.github/workflows/ci.yml
+
+  vsix:
+    name: Package
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # The version the extension reports comes from package.json, not from
+      # the tag, so the two have to agree before anything is published.
+      - name: The tag matches package.json
+        run: |
+          want="${GITHUB_REF_NAME#v}"
+          have="$(node -p "require('./package.json').version")"
+          if [ "$want" != "$have" ]; then
+            echo "::error::tag $GITHUB_REF_NAME, but package.json says $have"
+            exit 1
+          fi
+
+      - name: Build
+        run: |
+          make package
+          cd dist && sha256sum ./*.vsix > checksums.txt && cat checksums.txt
+
+      # The section this tag's version already has in the changelog, so the
+      # release page says the same thing the repository does rather than a
+      # generated list of commit subjects.
+      - name: Take the notes from the changelog
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          awk -v v="## [$version]" '
+            index($0, v) == 1 { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no section for $version"
+            exit 1
+          fi
+          head -5 notes.md
+
+      # gh rather than a release action: the CLI is on the runner already, and
+      # it needs no third-party action to be trusted.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            --title "$GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --verify-tag \
+            dist/*

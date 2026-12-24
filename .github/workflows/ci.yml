@@ -1,0 +1,106 @@
+name: CI
+
+# A tag is not among the triggers: the release workflow calls this one and
+# publishes only once all of it has passed, so a tag would only run it twice.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+
+# The default token needs nothing beyond reading the checkout.
+permissions:
+  contents: read
+
+# A newer push to the same ref supersedes an in-flight run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The same checks as `make check`, split across parallel jobs so they finish
+# sooner, plus the vulnerability scan the gate leaves out.
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Type-check
+        run: make lint
+
+      # Every key the English manifest has, the German one has too. A missing
+      # one shows the raw %key% in a German VS Code, which nothing else catches.
+      - name: Translations are complete
+        run: |
+          node -e '
+            const en = Object.keys(require("./package.nls.json"));
+            const de = new Set(Object.keys(require("./package.nls.de.json")));
+            const missing = en.filter((k) => !de.has(k));
+            if (missing.length) {
+              console.log("::error::package.nls.de.json lacks " + missing.join(", "));
+              process.exit(1);
+            }
+          '
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Unit tests
+        run: make test
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      # vsce refuses a manifest the Marketplace would refuse, so this is where
+      # a broken package.json is found, rather than at the tag.
+      - name: Build the .vsix
+        run: make package
+
+      - name: What the package holds
+        run: npx vsce ls --tree
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vsix
+          path: dist/*.vsix
+          retention-days: 7
+
+  vuln:
+    name: Vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+
+      - name: npm audit
+        run: make vuln

@@ -12,6 +12,8 @@ configuration format may change in a minor release; such a change is listed unde
 ### Changed
 
 - This changelog is in English.
+- A release is a GitHub release with the `.vsix` and its checksum attached, cut from a tag
+  `vX.Y.Z`.
 
 ## [0.4.0] - 2026-11-06
 
