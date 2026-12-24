@@ -5,6 +5,14 @@
   "version": "0.4.0",
   "publisher": "NichSchlagen",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/NichSchlagen/vscode-sftp.git"
+  },
+  "bugs": {
+    "url": "https://github.com/NichSchlagen/vscode-sftp/issues"
+  },
+  "homepage": "https://github.com/NichSchlagen/vscode-sftp#readme",
   "l10n": "./l10n",
   "engines": {
     "vscode": "^1.85.0"
