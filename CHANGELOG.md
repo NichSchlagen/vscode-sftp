@@ -9,6 +9,8 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-24
+
 ### Added
 
 - Before a file on the server is overwritten or deleted, its version is kept on your machine for
@@ -265,7 +267,8 @@ configuration format may change in a minor release; such a change is listed unde
 - `owner` and `group` for uploaded files and created folders, by name or numeric ID,
   resolved with `id` and `getent`.
 
-[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.10.0
 [0.9.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.9.0
 [0.8.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.8.0
 [0.7.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.7.0
