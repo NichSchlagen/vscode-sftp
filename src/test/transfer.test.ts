@@ -259,3 +259,16 @@ test('upload here asks before it replaces a different file, and can skip only th
   await s.service.uploadExternal(s.profile, s.at('drop/a.txt'), path.join(target, 'drop'));
   assert.equal(s.server.read('in/drop/a.txt'), 'mine!');
 });
+
+test('upload here never uploads .vscode/sftp.json, by folder or on its own', async (t) => {
+  const s = setup(t, { conflictCheck: false });
+  s.here.write('app/.vscode/sftp.json', 'secret', T);
+  s.here.write('app/a.txt', 'a', T);
+  for (const dropped of ['app', 'app/.vscode', 'app/.vscode/sftp.json']) {
+    await s.service.uploadExternal(s.profile, s.at(dropped), s.server.base);
+  }
+  assert.equal(s.server.read('app/a.txt'), 'a');
+  assert.deepEqual(fs.readdirSync(s.server.base, { recursive: true }).sort(), ['app', path.join('app', 'a.txt')]);
+  assert.equal(ui.asked.length, 3);
+  assert.deepEqual(s.hooks, ['beforeUpload'], 'no hook where nothing is uploaded');
+});

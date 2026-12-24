@@ -30,6 +30,14 @@ configuration format may change in a minor release; such a change is listed unde
 - A one-way sync with *Transfer only* no longer overwrites a newer file on the other side just
   because its size differs.
 
+### Security
+
+- `.vscode/sftp.json` is no longer uploaded by *Upload here* or drag and drop in the remote
+  explorer. Dropping a project folder there put the file on the server, with any password in
+  it. The same went for the `.vscode/sftp.json` of a project in a subfolder, in every upload and
+  sync whose own `ignore` list left out `.vscode`. If you uploaded a project folder this way,
+  look for the file on the server, delete it, and change any password it held.
+
 ## [0.7.0] - 2026-12-24
 
 ### Added

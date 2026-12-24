@@ -51,3 +51,10 @@ test('a transfer temp file is always ignored, at any depth', () => {
   assert.equal(m.isIgnored('.index.php.tmp'), false);
   assert.equal(m.isIgnored('notes.tmp'), false);
 });
+
+test('the sftp.json of a project in a subfolder is ignored too, even taken back with !', () => {
+  const m = new IgnoreMatcher(['!**/sftp.json']);
+  assert.equal(m.isIgnored('sub/app/.vscode/sftp.json'), true);
+  assert.equal(m.isIgnored('sftp.json'), false);
+  assert.equal(m.isIgnored('my.vscode/sftp.json'), false);
+});

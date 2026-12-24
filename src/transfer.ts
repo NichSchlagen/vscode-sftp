@@ -6,7 +6,7 @@ import { Profile } from './config';
 import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { HookRunner } from './hooks';
-import { tempNameFor } from './ignore';
+import { isConfigFile, tempNameFor } from './ignore';
 import { createLimiter } from './limiter';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
@@ -1185,16 +1185,6 @@ export class TransferService {
     await this.run(vscode.l10n.t('Upload {0} → {1}', name, remoteDir), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
       const stats = await fs.promises.stat(localFsPath);
-      if (stats.isFile()) {
-        const chosen = await this.askReplace(sftp, profile, [{ abs: localFsPath, target: path.posix.join(remoteDir, name) }]);
-        if (!chosen) {
-          return;
-        }
-        await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });
-        await this.put(sftp, profile, localFsPath, chosen[0].target, chosen[0].rel);
-        return;
-      }
-      // Ordner rekursiv einsammeln
       const files: Array<{ abs: string; target: string }> = [];
       const visit = async (abs: string, relPrefix: string): Promise<void> => {
         for (const entry of await fs.promises.readdir(abs, { withFileTypes: true })) {
@@ -1207,9 +1197,19 @@ export class TransferService {
           }
         }
       };
-      await visit(localFsPath, '');
-      const chosen = await this.askReplace(sftp, profile, files);
-      if (!chosen) {
+      if (stats.isFile()) {
+        files.push({ abs: localFsPath, target: path.posix.join(remoteDir, name) });
+      } else {
+        await visit(localFsPath, '');
+      }
+      const allowed = files.filter((file) => !isConfigFile(file.abs));
+      if (allowed.length < files.length) {
+        void vscode.window.showWarningMessage(
+          vscode.l10n.t('.vscode/sftp.json was left out: it can hold passwords and is never uploaded.'),
+        );
+      }
+      const chosen = await this.askReplace(sftp, profile, allowed);
+      if (!chosen || (chosen.length === 0 && files.length > 0)) {
         return;
       }
       await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });

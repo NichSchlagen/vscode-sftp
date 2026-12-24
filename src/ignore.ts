@@ -5,6 +5,9 @@ import { Minimatch } from 'minimatch';
 export const tempNameFor = (name: string): string => `.${name}.${crypto.randomBytes(6).toString('hex')}.tmp`;
 const TEMP_NAME = /(^|\/)\.[^/]+\.[0-9a-f]{12}\.tmp$/;
 
+/** An sftp.json at any depth, a nested project's included: it can hold passwords and never leaves the machine. */
+export const isConfigFile = (file: string): boolean => /(^|[\\/])\.vscode[\\/]sftp\.json$/i.test(file);
+
 /** Kompilierte Ignore-Regel (gitignore-ähnliche Semantik). */
 interface IgnoreRule {
   /** true bei "!muster" – nimmt zuvor ignorierte Pfade wieder auf. */
@@ -81,7 +84,7 @@ export class IgnoreMatcher {
     if (!rel) {
       return false;
     }
-    if (rel === '.vscode/sftp.json') {
+    if (isConfigFile(rel)) {
       return true; // Zugangsdaten niemals übertragen
     }
     if (TEMP_NAME.test(rel)) {

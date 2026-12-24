@@ -163,6 +163,7 @@
   "changed locally – check to overwrite": "lokal geändert – anhaken, um zu überschreiben",
   "{0} file(s) on the server differ and would be overwritten.": "{0} Datei(en) auf dem Server weichen ab und würden überschrieben.",
   "Skip these": "Diese überspringen",
+  ".vscode/sftp.json was left out: it can hold passwords and is never uploaded.": ".vscode/sftp.json wurde ausgelassen: Sie kann Passwörter enthalten und wird nie hochgeladen.",
   "Upload canceled (conflict): {0}": "Upload abgebrochen (Konflikt): {0}",
   "Uploaded: {0} → {1}": "Hochgeladen: {0} → {1}",
   "{0} uploaded": "{0} hochgeladen",
