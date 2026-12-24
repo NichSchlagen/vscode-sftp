@@ -30,4 +30,5 @@ in `package.json` says.
 ## Where this stands
 
 The Marketplace job runs after the GitHub release is created. The first version published this
-way is 0.5.1.
+way is 0.6.0, as `NichSchlagen.pendel`: 0.5.1 was refused, because another publisher already
+uses the name `sftp-sync`.
