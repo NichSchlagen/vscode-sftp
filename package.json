@@ -3,7 +3,7 @@
   "displayName": "Pendel – SFTP Sync",
   "icon": "resources/icon.png",
   "description": "%extension.description%",
-  "version": "0.10.1",
+  "version": "0.11.0",
   "publisher": "NichSchlagen",
   "license": "MIT",
   "repository": {
