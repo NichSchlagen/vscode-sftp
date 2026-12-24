@@ -37,6 +37,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D8** | [Code in English, every string the user reads in English and German](d08-strings-in-two-languages.md) |
 | **D9** | [On the Marketplace through Trusted Publishing, from the release workflow only](d09-marketplace-through-trusted-publishing.md) |
 | **D10** | [No transfer overwrites an unseen change without asking](d10-no-overwrite-without-a-question.md) |
+| **D11** | [What is not uploaded yet is read from the stored state](d11-pending-uploads-from-the-stored-state.md) |
 
 D1 to D8 were written down after the fact, when the repository took on the shape it has now.
 The decisions themselves are older and the code already followed them; the records say why.
