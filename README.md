@@ -54,6 +54,9 @@ Everything else it does not do yet is on the scope fence in
 
 ### Install
 
+From the Marketplace: search for *Pendel* in the Extensions view, or run
+`code --install-extension NichSchlagen.sftp-sync`.
+
 From a release: download the `.vsix` from the
 [releases page](https://github.com/NichSchlagen/vscode-sftp/releases), then *Extensions →
 … → Install from VSIX…* in VS Code.
