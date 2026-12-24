@@ -319,7 +319,7 @@ export class Profile {
     if (rel === '') {
       return '';
     }
-    if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
       return undefined;
     }
     return rel.split(path.sep).join('/');

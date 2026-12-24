@@ -63,6 +63,8 @@ configuration format may change in a minor release; such a change is listed unde
   password is now checked first, and a wrong one is asked for again. A wrong password, for the
   login or for sudo, is also forgotten at once instead of being tried first on the next
   connection.
+- A file whose name starts with two dots, such as `..env.example`, counts as part of the project
+  and is transferred. It was taken for a path outside the project and skipped.
 
 ### Security
 
