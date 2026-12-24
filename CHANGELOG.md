@@ -9,6 +9,8 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
 ### Changed
 
 - The extension is called *Pendel – SFTP Sync*, and is on the VS Code Marketplace under that
@@ -180,7 +182,8 @@ configuration format may change in a minor release; such a change is listed unde
 - `owner` and `group` for uploaded files and created folders, by name or numeric ID,
   resolved with `id` and `getent`.
 
-[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/NichSchlagen/vscode-sftp/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.5.1
 [0.5.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.5.0
 [0.4.0]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.4.0
 [0.3.1]: https://github.com/NichSchlagen/vscode-sftp/releases/tag/v0.3.1
