@@ -1,6 +1,7 @@
 {
   "name": "pendel",
   "displayName": "Pendel – SFTP Sync",
+  "icon": "resources/icon.png",
   "description": "%extension.description%",
   "version": "0.6.0",
   "publisher": "NichSchlagen",

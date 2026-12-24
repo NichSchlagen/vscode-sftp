@@ -26,3 +26,5 @@ CONTRIBUTING.md
 Makefile
 SECURITY.md
 tsconfig.json
+# The icon's source; the Marketplace takes only the PNG rendered from it.
+resources/icon.svg

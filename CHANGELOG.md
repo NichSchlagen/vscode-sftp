@@ -9,6 +9,10 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Added
+
+- An icon: a pendulum swinging between the project and the server.
+
 ## [0.6.0] - 2026-12-24
 
 ### Upgrading

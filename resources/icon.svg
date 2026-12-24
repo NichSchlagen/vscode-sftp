@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <!-- The source of icon.png. After a change here, render it again at 256 x 256 px:
+       the Marketplace takes no SVG as an icon. -->
+  <rect width="256" height="256" rx="56" fill="#111113"/>
+  <g stroke="#ffffff" stroke-opacity="0.28" stroke-width="6" stroke-linecap="round" fill="none">
+    <line x1="128" y1="58" x2="169.3" y2="139.1"/>
+    <circle cx="180.7" cy="161.4" r="22"/>
+  </g>
+  <line x1="128" y1="58" x2="75.3" y2="161.4" stroke="#ffffff" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="75.3" cy="161.4" r="25" fill="#ff5a1f"/>
+</svg>
