@@ -53,6 +53,8 @@ configuration format may change in a minor release; such a change is listed unde
   half-written file on the server.
 - A jump host's `passphrase` is used for its own key. The passphrase of the target server was
   used instead, so a key on a jump host with a passphrase of its own could not log in.
+- The `beforeUpload` hook runs before every upload: a single file, upload on save, the
+  watcher, "Upload here" and a sync that uploads something. It ran only before a folder upload.
 
 ### Security
 

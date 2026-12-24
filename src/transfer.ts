@@ -420,6 +420,7 @@ export class TransferService {
           }
         }
       }
+      await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, rel), localPath });
       await this.putFile(sftp, profile, rel);
       log.info(vscode.l10n.t('Uploaded: {0} → {1}', rel, profile.displayName));
       vscode.window.setStatusBarMessage(`$(cloud-upload) ${vscode.l10n.t('{0} uploaded', rel)}`, 4000);
@@ -613,6 +614,9 @@ export class TransferService {
         obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosen.has(r)));
       }
 
+      if (toUpload.length > 0) {
+        await this.hooks.run(profile, 'beforeUpload');
+      }
       for (const dir of [...local.dirs].filter((d) => !remote.dirs.has(d)).sort()) {
         await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
       }
@@ -803,6 +807,9 @@ export class TransferService {
       deleteRemote = deleteRemote.filter((r) => !isDir(r));
       deleteLocal = deleteLocal.filter((r) => !isDir(r));
 
+      if (toUpload.length > 0) {
+        await this.hooks.run(profile, 'beforeUpload');
+      }
       for (const dir of dirPlan.createRemote) {
         await this.ensureDir(sftp, profile, this.remoteAbs(profile, dir));
         this.syncState.set(scope, dirKey(dir), DIR_ENTRY);
@@ -941,6 +948,7 @@ export class TransferService {
     const name = path.basename(localFsPath);
     await this.run(vscode.l10n.t('Upload {0} → {1}', name, remoteDir), true, async (progress, token) => {
       const sftp = await this.pool.sftp(profile);
+      await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });
       const stats = await fs.promises.stat(localFsPath);
       if (stats.isFile()) {
         await this.ensureDir(sftp, profile, remoteDir);
