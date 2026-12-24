@@ -9,6 +9,18 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Upgrading
+
+- The extension id is now `NichSchlagen.pendel`. The Marketplace refused `sftp-sync`, which
+  another publisher already uses, so 0.5.1 never reached it, although its notes say so. To VS
+  Code the new id is a different extension: uninstall *SFTP Sync* (`NichSchlagen.sftp-sync`)
+  first, or both run at once with the same commands. `.vscode/sftp.json` and `known_hosts`
+  work as before. What VS Code kept for the old id stays behind: stored passwords and
+  passphrases are asked for once more, the chosen profile goes back to the first one, and a
+  sync in both directions starts without the state it remembered. That first sync compares by
+  time stamp, so a file deleted on one side since the last sync is copied back instead of
+  deleted. Sync once before switching, and check the preview of the first sync after it.
+
 ## [0.5.1] - 2026-12-24
 
 ### Changed

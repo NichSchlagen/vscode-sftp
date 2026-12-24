@@ -8,7 +8,7 @@ SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
 
 VERSION := $(shell node -p "require('./package.json').version")
-VSIX    := dist/sftp-sync-$(VERSION).vsix
+VSIX    := dist/pendel-$(VERSION).vsix
 
 .PHONY: help
 help: ## Show this help

@@ -55,7 +55,7 @@ Everything else it does not do yet is on the scope fence in
 ### Install
 
 From the Marketplace: search for *Pendel* in the Extensions view, or run
-`code --install-extension NichSchlagen.sftp-sync`.
+`code --install-extension NichSchlagen.pendel`.
 
 From a release: download the `.vsix` from the
 [releases page](https://github.com/NichSchlagen/vscode-sftp/releases), then *Extensions →
@@ -383,7 +383,7 @@ Needs Node 22 or newer.
 $ git clone https://github.com/NichSchlagen/vscode-sftp
 $ cd vscode-sftp
 $ make deps
-$ make package    # dist/sftp-sync-<version>.vsix
+$ make package    # dist/pendel-<version>.vsix
 ```
 
 ```console

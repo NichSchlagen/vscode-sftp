@@ -1,5 +1,5 @@
 {
-  "name": "sftp-sync",
+  "name": "pendel",
   "displayName": "Pendel – SFTP Sync",
   "description": "%extension.description%",
   "version": "0.5.1",
