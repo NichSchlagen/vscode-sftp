@@ -242,8 +242,9 @@ deploy ALL=(root) NOPASSWD: /usr/lib/openssh/sftp-server
 ```
 
 With `useTempFile`, every file is first uploaded to a hidden temporary file **in the same
-folder** (`.index.php.a1b2c3d4e5f6.tmp`), gets its time stamps and owner, and is then renamed to
-its final name **atomically**:
+folder** (`.index.php.a1b2c3d4e5f6.tmp`), gets its time stamps, the permissions and owner of
+the file it replaces (or the configured `owner`), and is then renamed to its final name
+**atomically**:
 
 - A running service (a web server, an import watcher) **never** sees a half-written file:
   either the old version or the complete new one.

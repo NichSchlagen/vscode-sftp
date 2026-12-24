@@ -54,6 +54,9 @@ configuration format may change in a minor release; such a change is listed unde
 - A name the server lists is checked before it becomes a local path. A compromised server could
   list a name such as `../../.ssh/authorized_keys`, and a download or sync would have written
   that file outside the project. Names with a `/`, a `\` or `..` are now skipped.
+- With `useTempFile`, an upload keeps the permissions and owner of the file it replaces. The
+  replacement had the server's default instead, so a `0600` file came out readable by every
+  user on the server (`0644`), and a `0755` script was no longer executable.
 - The `.vsix` no longer carries what node-gyp leaves behind when it builds the native modules
   of `ssh2`: Makefiles, object files and debug symbols, which held paths from the machine the
   package was built on.

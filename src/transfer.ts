@@ -260,8 +260,12 @@ export class TransferService {
     // geschriebene Datei, und ein Abbruch beschädigt das Original nicht.
     const tempPath = path.posix.join(dir, tempNameFor(path.posix.basename(remotePath)));
     try {
+      const existing = await ops.exists(sftp, remotePath);
       await ops.fastPut(sftp, localPath, tempPath);
       const timesSet = await ops.setTimes(sftp, tempPath, mtime);
+      if (existing && !(await ops.copyAttrs(sftp, existing, tempPath))) {
+        log.warn(vscode.l10n.t('Permissions not kept: {0}', rel));
+      }
       await this.ownership.apply(sftp, profile, tempPath);
       await ops.replaceRename(sftp, tempPath, remotePath);
       await remember(timesSet);

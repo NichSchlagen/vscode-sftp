@@ -221,5 +221,6 @@
   "conflict – check to keep the newer or remaining version": "Konflikt – anhaken, um die neuere bzw. verbliebene Version zu behalten",
   "delete remote (deleted locally)": "remote löschen (lokal gelöscht)",
   "delete local (deleted on server)": "lokal löschen (auf dem Server gelöscht)",
-  "Conflict skipped: {0}": "Konflikt übersprungen: {0}"
+  "Conflict skipped: {0}": "Konflikt übersprungen: {0}",
+  "Permissions not kept: {0}": "Zugriffsrechte nicht übernommen: {0}"
 }

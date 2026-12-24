@@ -96,6 +96,21 @@ export function setstat(sftp: SFTPWrapper, remotePath: string, attrs: InputAttri
   return new Promise((resolve, reject) => sftp.setstat(remotePath, attrs, (err) => (err ? reject(err) : resolve())));
 }
 
+/**
+ * Gives a file that is about to replace another the mode and owner of the one it replaces, so a
+ * 0600 file does not turn 0644. False if the mode could not be set; the owner is best effort,
+ * as only root may give a file away.
+ */
+export async function copyAttrs(sftp: SFTPWrapper, from: Stats, to: string): Promise<boolean> {
+  try {
+    await chmod(sftp, to, from.mode & 0o7777);
+  } catch {
+    return false;
+  }
+  await setstat(sftp, to, { uid: from.uid, gid: from.gid }).catch(() => undefined);
+  return true;
+}
+
 /** Setzt atime/mtime; liefert false statt Fehler (nicht jeder Server erlaubt das). */
 export async function setTimes(sftp: SFTPWrapper, remotePath: string, mtimeSeconds: number): Promise<boolean> {
   try {
