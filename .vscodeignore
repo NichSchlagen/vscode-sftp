@@ -1,10 +1,23 @@
+# What stays out of the .vsix. The package carries the compiled code, the
+# manifest and its translations, the schema, the icon, and the README,
+# CHANGELOG and LICENSE the Marketplace shows.
+.github/**
 .vscode/**
+docs/**
+dist/**
 src/**
 out/**/*.map
-tsconfig.json
-.gitignore
+out/test/**
 node_modules/.bin/**
 node_modules/@types/**
 node_modules/typescript/**
 node_modules/@vscode/**
-out/test/**
+.editorconfig
+.gitattributes
+.gitignore
+CLAUDE.md
+CODE_OF_CONDUCT.md
+CONTRIBUTING.md
+Makefile
+SECURITY.md
+tsconfig.json

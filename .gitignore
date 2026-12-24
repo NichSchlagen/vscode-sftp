@@ -1,3 +1,21 @@
-node_modules/
-out/
+# Build output: tsc writes out/, `make package` writes the .vsix into dist/.
+/out/
+/dist/
 *.vsix
+
+# Dependencies
+node_modules/
+
+# Agent instructions. The project's own conventions are committed as
+# docs/conventions.md; this file is only the local working agreement.
+/CLAUDE.md
+
+# Editors and OS. The launch and task configuration is how F5 starts an
+# Extension Development Host, so it is shared. sftp.json is somebody's server.
+.DS_Store
+*.swp
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/launch.json
+!.vscode/tasks.json
