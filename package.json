@@ -86,6 +86,12 @@
         "icon": "$(arrow-up)"
       },
       {
+        "command": "sftp.restoreBackup",
+        "category": "SFTP",
+        "title": "%command.sftp.restoreBackup%",
+        "icon": "$(history)"
+      },
+      {
         "command": "sftp.syncLocalToRemote",
         "category": "SFTP",
         "title": "%command.sftp.syncLocalToRemote%",

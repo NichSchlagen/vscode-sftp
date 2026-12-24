@@ -4,6 +4,7 @@ import type { SFTPWrapper, Stats } from 'ssh2';
 import { ConfigManager, Profile } from './config';
 import { tempNameFor } from './ignore';
 import { log } from './logger';
+import { Backups } from './backup';
 import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import * as ops from './sftpOps';
@@ -21,6 +22,7 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
     private readonly configs: ConfigManager,
     private readonly pool: ConnectionPool,
     private readonly ownership: OwnershipService,
+    private readonly backups: Backups,
   ) {}
 
   watch(): vscode.Disposable {
@@ -33,6 +35,13 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
       throw vscode.FileSystemError.Unavailable(vscode.l10n.t('Unknown SFTP profile: {0}', uri.authority));
     }
     return { sftp: await this.pool.sftp(profile), remotePath: uri.path || '/', profile };
+  }
+
+  /** The version about to be lost, kept first (D12). */
+  private async keep(sftp: SFTPWrapper, profile: Profile, remotePath: string, reason: 'overwrite' | 'delete'): Promise<void> {
+    if (!(await this.backups.keep(sftp, profile, [{ path: remotePath, reason }]))) {
+      throw vscode.FileSystemError.Unavailable(vscode.l10n.t('Canceled: {0}', remotePath));
+    }
   }
 
   private static mapError(uri: vscode.Uri, err: unknown): Error {
@@ -99,6 +108,9 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
       if (existing && options.create && !options.overwrite) {
         throw vscode.FileSystemError.FileExists(uri);
       }
+      if (existing) {
+        await this.keep(sftp, profile, remotePath, 'overwrite');
+      }
       await ops.mkdirs(sftp, path.posix.dirname(remotePath), (created) =>
         this.ownership.apply(sftp, profile, created),
       );
@@ -109,6 +121,10 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
         if (!existing) {
           await this.ownership.apply(sftp, profile, remotePath);
         }
+      }
+      const written = await ops.exists(sftp, remotePath).catch(() => undefined);
+      if (written) {
+        this.backups.wrote(profile, remotePath, written);
       }
       this._onDidChangeFile.fire([
         { type: existing ? vscode.FileChangeType.Changed : vscode.FileChangeType.Created, uri },
@@ -137,11 +153,12 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
 
   async delete(uri: vscode.Uri, options: { recursive: boolean }): Promise<void> {
     try {
-      const { sftp, remotePath } = await this.resolve(uri);
+      const { sftp, remotePath, profile } = await this.resolve(uri);
       const stats = await ops.lstat(sftp, remotePath);
       if (stats.isDirectory() && !options.recursive) {
         await ops.rmdir(sftp, remotePath);
       } else {
+        await this.keep(sftp, profile, remotePath, 'delete');
         await ops.rmrf(sftp, remotePath);
       }
       this._onDidChangeFile.fire([{ type: vscode.FileChangeType.Deleted, uri }]);
@@ -155,11 +172,12 @@ export class SftpFileSystemProvider implements vscode.FileSystemProvider {
       if (oldUri.authority !== newUri.authority) {
         throw vscode.FileSystemError.Unavailable(vscode.l10n.t('Renaming across profiles is not supported.'));
       }
-      const { sftp, remotePath } = await this.resolve(oldUri);
+      const { sftp, remotePath, profile } = await this.resolve(oldUri);
       const target = newUri.path;
       if (options.overwrite) {
         const existing = await ops.exists(sftp, target);
         if (existing) {
+          await this.keep(sftp, profile, target, 'delete');
           await ops.rmrf(sftp, target);
         }
       }

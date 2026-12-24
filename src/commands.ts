@@ -6,6 +6,7 @@ import { ConnectionPool } from './pool';
 import { OwnershipService } from './ownership';
 import { TransferService } from './transfer';
 import { PendingUploads } from './pending';
+import { Backup, Backups } from './backup';
 import { RemoteExplorer, RemoteNode } from './explorer';
 import { log, showError } from './logger';
 import * as ops from './sftpOps';
@@ -20,6 +21,7 @@ interface Deps {
   explorer: RemoteExplorer;
   ownership: OwnershipService;
   pending: PendingUploads;
+  backups: Backups;
   refreshStatus: () => void;
 }
 
@@ -132,6 +134,53 @@ async function resolveLocalTarget(
   return { profile, fsPath: target.fsPath };
 }
 
+/** Lists the kept versions; the button compares with the server, or opens a deleted file. */
+async function pickBackup(profile: Profile, backups: Backups): Promise<Backup | undefined> {
+  const list = await backups.list(profile);
+  if (list.length === 0) {
+    void vscode.window.showInformationMessage(vscode.l10n.t('No backups of files on {0} yet.', profile.config.host));
+    return undefined;
+  }
+  type BackupItem = vscode.QuickPickItem & { backup: Backup };
+  const compare = { iconPath: new vscode.ThemeIcon('diff'), tooltip: vscode.l10n.t('Compare with remote') };
+  const open = { iconPath: new vscode.ThemeIcon('go-to-file'), tooltip: vscode.l10n.t('Open') };
+  const qp = vscode.window.createQuickPick<BackupItem>();
+  qp.title = vscode.l10n.t('Restore a backup on {0}', profile.displayName);
+  qp.placeholder = vscode.l10n.t('Choose the version to put back on the server');
+  qp.matchOnDescription = true;
+  qp.ignoreFocusOut = true;
+  qp.items = list.map((backup) => {
+    const what = backup.reason === 'delete' ? vscode.l10n.t('deleted') : vscode.l10n.t('overwritten');
+    return {
+      label: path.posix.basename(backup.path),
+      description: `${path.posix.dirname(backup.path)} · ${new Date(backup.time).toLocaleString()} · ${what}`,
+      backup,
+      buttons: [backup.reason === 'delete' ? open : compare],
+    };
+  });
+  return new Promise((resolve) => {
+    qp.onDidTriggerItemButton(({ item: { backup } }) => {
+      const kept = vscode.Uri.file(backups.file(backup));
+      const options = { preview: true, preserveFocus: true };
+      if (backup.reason === 'delete') {
+        void vscode.commands.executeCommand('vscode.open', kept, options);
+      } else {
+        const title = vscode.l10n.t('{0}: Backup ↔ Remote', path.posix.basename(backup.path));
+        void vscode.commands.executeCommand('vscode.diff', kept, profile.remoteUri(backup.path), title, options);
+      }
+    });
+    qp.onDidAccept(() => {
+      resolve(qp.selectedItems[0]?.backup);
+      qp.hide();
+    });
+    qp.onDidHide(() => {
+      resolve(undefined);
+      qp.dispose();
+    });
+    qp.show();
+  });
+}
+
 interface SyncMode {
   mirror: boolean;
   preview: boolean;
@@ -187,7 +236,7 @@ function nodesOf(arg: unknown, all: unknown, explorer: RemoteExplorer): RemoteNo
 }
 
 export function registerCommands(context: vscode.ExtensionContext, deps: Deps): void {
-  const { configs, creds, pool, transfer, explorer, ownership, pending, refreshStatus } = deps;
+  const { configs, creds, pool, transfer, explorer, ownership, pending, backups, refreshStatus } = deps;
 
   const register = (command: string, handler: (...args: unknown[]) => unknown): void => {
     context.subscriptions.push(vscode.commands.registerCommand(command, handler));
@@ -378,6 +427,16 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     explorer.refresh();
   });
 
+  register('sftp.restoreBackup', async (arg) => {
+    const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Choose profile'));
+    const backup = profile && (await pickBackup(profile, backups));
+    if (!profile || !backup) {
+      return;
+    }
+    await transfer.restore(profile, backup);
+    explorer.refresh();
+  });
+
   register('sftp.syncLocalToRemote', async (arg) => {
     const profile = isRemoteNode(arg) ? arg.profile : await pickProfile(configs, vscode.l10n.t('Profile for Sync: Local → Remote'));
     if (!profile) {
@@ -501,6 +560,7 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
       { label: `$(arrow-right) ${vscode.l10n.t('Sync: Local → Remote')}`, command: 'sftp.syncLocalToRemote' },
       { label: `$(arrow-left) ${vscode.l10n.t('Sync: Remote → Local')}`, command: 'sftp.syncRemoteToLocal' },
       { label: `$(arrow-swap) ${vscode.l10n.t('Sync: Both directions')}`, command: 'sftp.syncBoth' },
+      { label: `$(history) ${vscode.l10n.t('Restore a backup')}`, command: 'sftp.restoreBackup' },
       sep(vscode.l10n.t('Connection')),
       {
         label: `$(save) ${vscode.l10n.t('Toggle upload on save')}`,
@@ -584,6 +644,9 @@ export function registerCommands(context: vscode.ExtensionContext, deps: Deps): 
     for (const node of nodes) {
       try {
         const sftp = await pool.sftp(node.profile);
+        if (!(await backups.keep(sftp, node.profile, [{ path: node.path, reason: 'delete' }]))) {
+          continue;
+        }
         await ops.rmrf(sftp, node.path);
         log.info(vscode.l10n.t('Remote deleted: {0}', node.path));
       } catch (err) {

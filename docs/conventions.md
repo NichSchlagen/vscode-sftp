@@ -69,7 +69,9 @@ These are not negotiable. A change that requires breaking one needs a discussion
 5. **Nothing is deleted, and no conflict resolved, without a preview.** Deletions and
    conflicts in a sync are always shown for confirmation; a conflict starts unchecked. A
    transfer in one direction asks before it overwrites a change the other side has never had
-   ([D10](decisions/d10-no-overwrite-without-a-question.md)).
+   ([D10](decisions/d10-no-overwrite-without-a-question.md)). Unless `backup` is off, the
+   server's version is kept here first, or nothing is changed
+   ([D12](decisions/d12-a-backup-before-the-server-loses-a-version.md)).
 6. **Remote files are edited through `sftp://`, not through temporary copies**
    ([D7](decisions/d07-remote-files-through-a-file-system-provider.md)).
 7. **Anything that becomes part of a shell command on the server is validated first.** A
@@ -94,6 +96,7 @@ src/sftpOps.ts      SFTP primitives: stat, walk, mkdir -p, atomic replace
 src/transfer.ts     Upload, download and the three sync directions
 src/syncState.ts    The last agreed state per file, and sync planning (D5)
 src/pending.ts      Marks files not uploaded yet, in the explorer and the status bar (D11)
+src/backup.ts       Server versions kept before they are overwritten or deleted (D12)
 src/ignore.ts       gitignore-style patterns with negation
 src/limiter.ts      Concurrency limit for parallel transfers
 src/ownership.ts    chown after upload, names resolved once per connection
@@ -125,7 +128,7 @@ authentication; jump hosts; host key checking against `known_hosts`; the `HostNa
 `Port`, `IdentityFile` and `ProxyJump` of a `~/.ssh/config` host; profiles and several
 mappings per workspace, multi-root included; upload on save, download on open, a file
 watcher; sync in three directions, mirroring, preview and conflict detection; a mark on files not
-uploaded yet; atomic upload;
+uploaded yet; backups of what is replaced on the server; atomic upload;
 `owner` and `group`; elevation through `sudo`; remote hooks; the remote explorer, the
 `sftp://` file system, diff against the server, an SSH terminal.
 

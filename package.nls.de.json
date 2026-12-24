@@ -8,6 +8,7 @@
   "command.sftp.downloadFile": "Datei herunterladen",
   "command.sftp.downloadFolder": "Ordner herunterladen",
   "command.sftp.uploadChanged": "Geänderte Dateien hochladen",
+  "command.sftp.restoreBackup": "Sicherung wiederherstellen",
   "command.sftp.syncLocalToRemote": "Sync: Lokal → Remote",
   "command.sftp.syncRemoteToLocal": "Sync: Remote → Lokal",
   "command.sftp.syncBoth": "Sync: Beide Richtungen",

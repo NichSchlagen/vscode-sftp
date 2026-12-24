@@ -6,10 +6,12 @@ import { createLimiter } from './limiter';
 
 const S_IFMT = 0o170000;
 const S_IFDIR = 0o040000;
+const S_IFREG = 0o100000;
 const S_IFLNK = 0o120000;
 const MAX_WALK_DEPTH = 64;
 
 export const isDirMode = (mode: number): boolean => (mode & S_IFMT) === S_IFDIR;
+export const isFileMode = (mode: number): boolean => (mode & S_IFMT) === S_IFREG;
 export const isLinkMode = (mode: number): boolean => (mode & S_IFMT) === S_IFLNK;
 
 export interface RemoteEntry {

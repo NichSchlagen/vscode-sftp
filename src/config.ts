@@ -61,6 +61,7 @@ export interface ResolvedConfig {
   uploadOnSave: boolean;
   downloadOnOpen: boolean;
   conflictCheck: boolean;
+  backup: boolean;
   confirmSync: boolean;
   ignore: string[];
   watcher?: WatcherConfig;
@@ -287,6 +288,7 @@ function resolveRaw(raw: RawConfig, errors: string[]): ResolvedConfig | undefine
     uploadOnSave: raw.uploadOnSave === true,
     downloadOnOpen: raw.downloadOnOpen === true,
     conflictCheck: raw.conflictCheck !== false,
+    backup: raw.backup !== false,
     confirmSync: raw.confirmSync === true,
     ignore: Array.isArray(raw.ignore) ? raw.ignore.filter((p): p is string => typeof p === 'string') : DEFAULT_IGNORE,
     watcher,

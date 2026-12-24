@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { ConfigManager } from './config';
 import { Credentials } from './creds';
@@ -9,6 +10,7 @@ import { TransferService } from './transfer';
 import { SyncState } from './syncState';
 import { WatcherManager } from './watcher';
 import { PendingUploads } from './pending';
+import { Backups } from './backup';
 import { StatusBar } from './statusBar';
 import { RemoteExplorer } from './explorer';
 import { SftpFileSystemProvider } from './fsProvider';
@@ -27,12 +29,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const ownership = new OwnershipService(pool);
   const hooks = new HookRunner(pool);
   const syncState = new SyncState(context.workspaceState);
-  const transfer = new TransferService(pool, ownership, hooks, syncState);
+  const backups = new Backups(path.join(context.globalStorageUri.fsPath, 'backups'));
+  void backups.prune();
+  const transfer = new TransferService(pool, ownership, hooks, syncState, backups);
   const watchers = new WatcherManager(transfer);
   const pending = new PendingUploads(configs, transfer, syncState);
   const statusBar = new StatusBar(context, pending);
   const explorer = new RemoteExplorer(configs, pool, transfer);
-  const fsProvider = new SftpFileSystemProvider(configs, pool, ownership);
+  const fsProvider = new SftpFileSystemProvider(configs, pool, ownership, backups);
 
   let activeTransfers = 0;
   explorer.view = vscode.window.createTreeView('sftpExplorer', {
@@ -59,6 +63,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     explorer,
     ownership,
     pending,
+    backups,
     refreshStatus: () => statusBar.update(configs, activeTransfers),
   });
 

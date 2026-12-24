@@ -9,6 +9,14 @@ configuration format may change in a minor release; such a change is listed unde
 
 ## [Unreleased]
 
+### Added
+
+- Before a file on the server is overwritten or deleted, its version is kept on your machine for
+  30 days, up to 500 MB (D12). *Restore Backup* lists these versions, compares them with the
+  server, and puts one back. If a version cannot be kept, nothing on the server is changed.
+  They can hold what the server's files hold, passwords included; `"backup": false` turns them
+  off.
+
 ## [0.9.0] - 2026-12-24
 
 ### Added

@@ -236,5 +236,21 @@
   "{0} changed file(s) uploaded → {1}": "{0} geänderte Datei(en) hochgeladen → {1}",
   "{0} file(s) not uploaded yet": "{0} Datei(en) noch nicht hochgeladen",
   "Not uploaded yet ({0})": "Noch nicht hochgeladen ({0})",
-  "Changed files not determined: {0}": "Geänderte Dateien nicht ermittelt: {0}"
+  "Changed files not determined: {0}": "Geänderte Dateien nicht ermittelt: {0}",
+  "Old backups not removed": "Alte Sicherungen nicht entfernt",
+  "Back up first": "Erst sichern",
+  "Continue without backup": "Ohne Sicherung fortfahren",
+  "{0} MB on {1} are about to be overwritten or deleted. Download them as a backup first?": "{0} MB auf {1} werden gleich überschrieben oder gelöscht. Vorher zur Sicherung herunterladen?",
+  "Backed up: {0} file(s) from {1}": "Gesichert: {0} Datei(en) von {1}",
+  "The backup failed, so nothing was changed on the server ({0}). \"backup\": false in sftp.json turns backups off.": "Die Sicherung ist fehlgeschlagen, deshalb wurde auf dem Server nichts geändert ({0}). \"backup\": false in sftp.json schaltet Sicherungen ab.",
+  "Backing up what will be replaced …": "Sichere, was ersetzt wird …",
+  "Restore {0}": "{0} wiederherstellen",
+  "Restored on {0}: {1}": "Wiederhergestellt auf {0}: {1}",
+  "No backups of files on {0} yet.": "Noch keine Sicherungen von Dateien auf {0}.",
+  "Restore a backup on {0}": "Sicherung wiederherstellen auf {0}",
+  "Choose the version to put back on the server": "Version wählen, die zurück auf den Server soll",
+  "deleted": "gelöscht",
+  "overwritten": "überschrieben",
+  "{0}: Backup ↔ Remote": "{0}: Sicherung ↔ Remote",
+  "Restore a backup": "Sicherung wiederherstellen"
 }

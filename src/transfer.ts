@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import type { SFTPWrapper } from 'ssh2';
 import { Profile } from './config';
 import { ConnectionPool } from './pool';
+import { Backup, Backups } from './backup';
 import { OwnershipService } from './ownership';
 import { HookRunner } from './hooks';
 import { isConfigFile, tempNameFor } from './ignore';
@@ -59,6 +60,7 @@ export class TransferService {
     private readonly ownership: OwnershipService,
     private readonly hooks: HookRunner,
     private readonly syncState: SyncState,
+    private readonly backups: Backups,
   ) {}
 
   /** Schlüssel für den Sync-Stand: ändert sich Ziel oder Quelle, beginnt der Stand neu. */
@@ -256,6 +258,31 @@ export class TransferService {
     return this.put(sftp, profile, this.localAbs(profile, rel), this.remoteAbs(profile, rel), rel);
   }
 
+  /** The server's versions of what goes up and of what is deleted, kept before the first change (D12). */
+  private async keep(
+    sftp: SFTPWrapper,
+    profile: Profile,
+    uploads: string[],
+    deletes: string[],
+    progress?: vscode.Progress<{ message?: string; increment?: number }>,
+    token?: vscode.CancellationToken,
+  ): Promise<boolean> {
+    if (!profile.config.backup || uploads.length + deletes.length === 0) {
+      return true;
+    }
+    progress?.report({ message: vscode.l10n.t('Backing up what will be replaced …') });
+    const local = await this.statLocal(profile, uploads);
+    return this.backups.keep(
+      sftp,
+      profile,
+      [
+        ...uploads.map((rel) => ({ path: this.remoteAbs(profile, rel), reason: 'overwrite' as const, local: local.get(rel) })),
+        ...deletes.map((rel) => ({ path: this.remoteAbs(profile, rel), reason: 'delete' as const })),
+      ],
+      token,
+    );
+  }
+
   /** Any local file to any remote path; the sync state is kept only for a project file put at its own place (rel). */
   private async put(sftp: SFTPWrapper, profile: Profile, localPath: string, remotePath: string, rel?: string): Promise<void> {
     const dir = path.posix.dirname(remotePath);
@@ -263,10 +290,11 @@ export class TransferService {
     const localStats = await fs.promises.stat(localPath);
     const mtime = sec(localStats.mtimeMs);
     const remember = async (timesSet: boolean): Promise<void> => {
+      const r = timesSet ? mtime : (await ops.stat(sftp, remotePath)).mtime;
+      this.backups.wrote(profile, remotePath, { size: localStats.size, mtime: r });
       if (rel === undefined) {
         return;
       }
-      const r = timesSet ? mtime : (await ops.stat(sftp, remotePath)).mtime;
       this.syncState.set(this.scope(profile), rel, { l: mtime, r, s: localStats.size });
     };
 
@@ -560,6 +588,9 @@ export class TransferService {
           return;
         }
       }
+      if (!(await this.keep(sftp, profile, [rel], []))) {
+        return;
+      }
       await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, rel), localPath });
       await this.putFile(sftp, profile, rel);
       log.info(vscode.l10n.t('Uploaded: {0} → {1}', rel, profile.displayName));
@@ -636,6 +667,9 @@ export class TransferService {
           : new Map();
         const chosen = await this.chooseOneWay(profile, title, 'remote', rels, [], files, remote, false);
         if (!chosen) {
+          return;
+        }
+        if (!(await this.keep(sftp, profile, chosen.transfer, [], progress, token))) {
           return;
         }
         await this.hooks.run(profile, 'beforeUpload', { remotePath: this.remoteAbs(profile, baseRel) });
@@ -763,6 +797,9 @@ export class TransferService {
       if (!sftp || !chosen || chosen.transfer.length === 0) {
         return;
       }
+      if (!(await this.keep(sftp, profile, chosen.transfer, [], progress, token))) {
+        return;
+      }
       await this.hooks.run(profile, 'beforeUpload');
       await this.uploadMany(sftp, profile, chosen.transfer, progress, token);
       const summary = vscode.l10n.t('{0} changed file(s) uploaded → {1}', chosen.transfer.length, profile.displayName);
@@ -770,6 +807,37 @@ export class TransferService {
       vscode.window.setStatusBarMessage(`$(cloud-upload) ${summary}`, 6000);
       this.hooks.runDebounced(profile, 'afterUpload', { remotePath: profile.config.remotePath });
     });
+  }
+
+  /**
+   * Puts a kept version back on the server, after keeping the one there now. The local file stays
+   * as it is; the server's changed, so the next sync or upload treats it as such.
+   */
+  async restore(profile: Profile, backup: Backup): Promise<void> {
+    this.backups.inUse = backup.id;
+    await this.run(vscode.l10n.t('Restore {0}', path.posix.basename(backup.path)), true, async (_progress, token) => {
+      const sftp = await this.pool.sftp(profile);
+      const existing = await ops.exists(sftp, backup.path);
+      if (!(await this.backups.keep(sftp, profile, [{ path: backup.path, reason: 'overwrite', always: true }], token))) {
+        return;
+      }
+      const file = this.backups.file(backup);
+      await this.hooks.run(profile, 'beforeUpload', { remotePath: backup.path, localPath: file });
+      // It is new on the server now, however old its content is.
+      const now = new Date();
+      await fs.promises.utimes(file, now, now);
+      await this.put(sftp, profile, file, backup.path);
+      if (!existing) {
+        await ops.chmod(sftp, backup.path, backup.mode).catch((err) =>
+          log.warn(vscode.l10n.t('Permissions not kept: {0}', backup.path), err),
+        );
+      }
+      const summary = vscode.l10n.t('Restored on {0}: {1}', profile.displayName, backup.path);
+      log.info(summary);
+      vscode.window.setStatusBarMessage(`$(history) ${summary}`, 6000);
+      this.hooks.runDebounced(profile, 'afterUpload', { remotePath: backup.path, localPath: file });
+    });
+    this.backups.inUse = undefined;
   }
 
   // ---------- Synchronisation ----------
@@ -823,6 +891,9 @@ export class TransferService {
       const chosenDeletes = new Set(toDeleteFiles);
       obsoleteDirs = TransferService.keepDirsWith(obsoleteDirs, allDeletes.filter((r) => !chosenDeletes.has(r)));
 
+      if (!(await this.keep(sftp, profile, toUpload, toDeleteFiles, progress, token))) {
+        return;
+      }
       if (toUpload.length > 0) {
         await this.hooks.run(profile, 'beforeUpload');
       }
@@ -1019,6 +1090,9 @@ export class TransferService {
       deleteRemote = deleteRemote.filter((r) => !isDir(r));
       deleteLocal = deleteLocal.filter((r) => !isDir(r));
 
+      if (!(await this.keep(sftp, profile, toUpload, deleteRemote, progress, token))) {
+        return;
+      }
       if (toUpload.length > 0) {
         await this.hooks.run(profile, 'beforeUpload');
       }
@@ -1109,6 +1183,9 @@ export class TransferService {
         void vscode.window.showInformationMessage(vscode.l10n.t('Remote does not exist: {0}', remotePath));
         return;
       }
+      if (!(await this.keep(sftp, profile, [], [rel]))) {
+        return;
+      }
       await ops.rmrf(sftp, remotePath);
       this.syncState.deleteTree(this.scope(profile), rel);
       log.info(vscode.l10n.t('Remote deleted: {0} ({1})', remotePath, profile.displayName));
@@ -1135,10 +1212,13 @@ export class TransferService {
       if (!stats) {
         return;
       }
+      const { files, dirs } = knownBelow(this.syncState.entries(scope), rel);
+      if (!(await this.keep(sftp, profile, [], stats.isDirectory() ? files : [rel]))) {
+        return;
+      }
       if (!stats.isDirectory()) {
         await ops.unlink(sftp, remotePath);
       } else {
-        const { files, dirs } = knownBelow(this.syncState.entries(scope), rel);
         for (const file of files) {
           await ops.unlink(sftp, this.remoteAbs(profile, file)).catch((err) => {
             if (!ops.isNotFound(err)) throw err;
@@ -1262,6 +1342,12 @@ export class TransferService {
       }
       const chosen = await this.askReplace(sftp, profile, files);
       if (!chosen || (chosen.length === 0 && files.length > 0)) {
+        return;
+      }
+      const replaced = await Promise.all(
+        chosen.map(async ({ abs, target }) => ({ path: target, reason: 'overwrite' as const, local: await fs.promises.stat(abs) })),
+      );
+      if (!(await this.backups.keep(sftp, profile, replaced, token))) {
         return;
       }
       await this.hooks.run(profile, 'beforeUpload', { remotePath: remoteDir, localPath: localFsPath });

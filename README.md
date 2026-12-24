@@ -31,6 +31,9 @@ conflict, unchecked, with a diff a click away, rather than letting the newer one
 preview is a list you can check and uncheck file by file, diff or open from, before anything
 moves. Host keys are checked against `known_hosts`, and a changed one is a warning.
 
+**A way back.** Before a file on the server is overwritten or deleted, its version is kept on your
+machine, and one command puts it back.
+
 **What is not uploaded yet, at a glance.** A file changed here and not on the server carries an
 arrow in the explorer, a failed upload included, and one command uploads them all.
 
@@ -116,6 +119,7 @@ validation as you type.
 | `sshConfigHost` | string | – | Take defaults from this `~/.ssh/config` alias |
 | `hooks` | object | – | Remote commands on events (`beforeUpload` / `afterUpload` / `afterSync`) |
 | `conflictCheck` | boolean | `true` | Ask before a transfer overwrites a change the other side does not have, see below |
+| `backup` | boolean | `true` | Keep the server's version before it is overwritten or deleted, see below |
 | `confirmSync` | boolean | `false` | Preview every sync before it runs |
 | `uploadOnSave` | boolean | `false` | Upload on save |
 | `downloadOnOpen` | boolean | `false` | Fetch a newer remote version on open |
@@ -363,6 +367,22 @@ for root.
   version. Deletions and conflicts are always shown for confirmation. A file with no known
   state, before its first sync, falls back to newest wins, and nothing without one is deleted.
 
+### Backups
+
+Before the extension overwrites or deletes a file on the server, it downloads the version that
+is there: in an upload, a sync, the remote explorer, or a file edited through `sftp://`.
+**SFTP: Restore Backup** lists these versions, compares one with the server, and puts it back,
+after keeping the version it replaces. Your local file stays as it is
+([D12](docs/decisions/d12-a-backup-before-the-server-loses-a-version.md)).
+
+- Backups are kept for 30 days and take up to 500 MB, the oldest going first. Of your own
+  uploads, one version per file and hour is kept; any other version always is.
+- If a version cannot be downloaded, nothing on the server is changed. From 100 MB on, you are
+  asked whether to go on without a backup.
+- They are in VS Code's storage on your machine, not in the project, and can hold whatever the
+  server's files hold, passwords included. `"backup": false` turns them off.
+- What a hook or someone else changes on the server is not backed up.
+
 ### Files not uploaded yet
 
 A file whose local version is not on the server yet shows a `↑` in the explorer, and the status
@@ -386,6 +406,7 @@ ask the server ([D11](docs/decisions/d11-pending-uploads-from-the-stored-state.m
 | SFTP: Create Configuration (sftp.json) | Creates `.vscode/sftp.json` and opens it |
 | SFTP: Test Connection | Connects and checks `remotePath` |
 | SFTP: Upload / Download File or Folder | Also from the context menu in the explorer and the editor |
+| SFTP: Restore Backup | Puts back a version kept before it was overwritten or deleted |
 | SFTP: Upload Changed Files | Previews and uploads every file marked as not uploaded yet |
 | SFTP: Sync: Local → Remote / Remote → Local / Both Directions | "Transfer only" or "Mirror" |
 | SFTP: Open SSH Terminal | Login shell in `remotePath` or the folder chosen in the explorer |

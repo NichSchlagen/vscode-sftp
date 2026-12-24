@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { Memento, WorkspaceFolder } from 'vscode';
 import { Profile, ResolvedConfig } from '../config';
+import { Backup, Backups, expired } from '../backup';
 import { PendingUploads } from '../pending';
 import { SyncState } from '../syncState';
 import { TransferService } from '../transfer';
@@ -92,13 +93,15 @@ function setup(t: TestContext, config: Partial<ResolvedConfig> = {}) {
   const state = new SyncState(memento);
   t.after(() => state.flush());
   const sftp = folderAsServer();
+  const backups = new Backups(path.join(root, 'backups'));
   const service = new TransferService(
     { sftp: async () => sftp } as never,
     { apply: async () => undefined } as never,
     { run: hook, runDebounced: hook } as never,
     state,
+    backups,
   );
-  return { here, server, profile, service, state, hooks, sftp, at: (rel: string) => path.join(here.base, rel) };
+  return { here, server, profile, service, state, backups, hooks, sftp, at: (rel: string) => path.join(here.base, rel) };
 }
 
 /** a.txt synced once, then changed on the server and, later, here. */
@@ -373,4 +376,106 @@ test('the explorer marks a changed file, a folder moved here and a failed upload
   fs.rmSync(s.at('moved'), { recursive: true });
   ui.fileEvent(s.at('moved'));
   await until(() => pending.count(s.profile) === 0);
+});
+
+/** The kept versions as path: content, oldest first. */
+async function kept(s: ReturnType<typeof setup>): Promise<string[]> {
+  const list = (await s.backups.list(s.profile)).reverse();
+  return list.map((b) => `${path.relative(s.server.base, b.path)}: ${fs.readFileSync(s.backups.file(b), 'utf8')}`);
+}
+
+test('an upload keeps the version it replaces: a foreign one always, its own once an hour', async (t) => {
+  const s = setup(t, { backup: true, conflictCheck: false });
+  s.server.write('a.txt', 'theirs', T);
+  const upload = async (text: string, time: number): Promise<void> => {
+    s.here.write('a.txt', text, time);
+    await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  };
+  await upload('mine 1', T + 10);
+  assert.deepEqual(await kept(s), ['a.txt: theirs']);
+  await upload('mine 2', T + 20);
+  assert.deepEqual(await kept(s), ['a.txt: theirs']);
+  s.server.write('a.txt', 'theirs again', T + 30);
+  await upload('mine 3', T + 40);
+  assert.deepEqual((await kept(s)).sort(), ['a.txt: theirs', 'a.txt: theirs again']);
+  assert.deepEqual(ui.errors, []);
+});
+
+test('without a backup nothing is overwritten or deleted', async (t) => {
+  const s = setup(t, { backup: true, conflictCheck: false });
+  s.server.write('a.txt', 'theirs', T);
+  s.here.write('a.txt', 'mine', T + 10);
+  s.sftp.fastGet = (_from: string, _to: string, done: Done) => done(new Error('no space left'));
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  await s.service.deleteRemoteForLocal(s.profile, s.at('a.txt'));
+  assert.equal(s.server.read('a.txt'), 'theirs');
+  assert.equal(ui.errors.length, 2);
+  assert.match(ui.errors[0], /no space left/);
+  assert.deepEqual(s.hooks, []);
+  assert.deepEqual(await kept(s), []);
+});
+
+test('deleting a folder keeps every file in it, ignored ones too, but not what a link points to', async (t) => {
+  const s = setup(t, { backup: true, ignore: ['*.log'] });
+  s.server.write('d/a.txt', 'a', T);
+  s.server.write('d/sub/b.log', 'b', T);
+  s.server.write('outside.txt', 'still there', T);
+  fs.symlinkSync(path.join(s.server.base, 'outside.txt'), path.join(s.server.base, 'd/link'));
+  await s.service.deleteRemoteForLocal(s.profile, s.at('d'));
+  assert.equal(fs.existsSync(path.join(s.server.base, 'd')), false);
+  assert.deepEqual((await kept(s)).sort(), ['d/a.txt: a', 'd/sub/b.log: b']);
+  assert.equal(s.server.read('outside.txt'), 'still there');
+});
+
+test('a mirror keeps what it overwrites and what it deletes', async (t) => {
+  const s = setup(t, { backup: true });
+  s.server.write('gone.txt', 'g', T);
+  s.server.write('old.txt', 'old', T);
+  s.here.write('old.txt', 'newer', T + 100);
+  ui.answer = 'Run (incl. delete)';
+  await s.service.syncLocalToRemote(s.profile, true, true);
+  assert.deepEqual((await kept(s)).sort(), ['gone.txt: g', 'old.txt: old']);
+  assert.equal(s.server.read('old.txt'), 'newer');
+});
+
+test('restore puts a version back, keeps the one it replaces, and the next upload asks', async (t) => {
+  const s = setup(t, { backup: true });
+  s.server.write('a.txt', 'v1', T);
+  s.here.write('a.txt', 'v2 bad', T + 100);
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  await s.service.restore(s.profile, (await s.backups.list(s.profile))[0]);
+  assert.equal(s.server.read('a.txt'), 'v1');
+  assert.equal(s.here.read('a.txt'), 'v2 bad');
+  assert.deepEqual((await kept(s)).sort(), ['a.txt: v1', 'a.txt: v2 bad']);
+  await s.service.uploadFile(s.profile, s.at('a.txt'), false);
+  assert.equal(ui.asked.length, 1);
+  assert.equal(s.server.read('a.txt'), 'v1');
+
+  await s.service.deleteRemoteForLocal(s.profile, s.at('a.txt'));
+  const newest = (await s.backups.list(s.profile))[0];
+  assert.equal(newest.reason, 'delete');
+  await s.service.restore(s.profile, newest);
+  assert.equal(s.server.read('a.txt'), 'v1');
+  assert.deepEqual(ui.errors, []);
+});
+
+test('a big backup is asked about first', async (t) => {
+  const s = setup(t, { backup: true });
+  s.server.write('big.bin', '', T);
+  fs.truncateSync(path.join(s.server.base, 'big.bin'), 101 * 1024 * 1024);
+  await s.service.deleteRemoteForLocal(s.profile, s.at('big.bin'));
+  assert.equal(ui.asked.length, 1);
+  assert.equal(fs.existsSync(path.join(s.server.base, 'big.bin')), true);
+  ui.answer = 'Continue without backup';
+  await s.service.deleteRemoteForLocal(s.profile, s.at('big.bin'));
+  assert.equal(fs.existsSync(path.join(s.server.base, 'big.bin')), false);
+  assert.deepEqual(await s.backups.list(s.profile), []);
+});
+
+test('backups go after 30 days, and the oldest first once they take too much room', () => {
+  const day = 86_400_000;
+  const b = (id: string, daysAgo: number, size: number) => ({ id, time: 100 * day - daysAgo * day, size }) as Backup;
+  const ids = (list: Backup[]): string[] => list.map((x) => x.id);
+  assert.deepEqual(ids(expired([b('new', 1, 5), b('old', 31, 5)], 100 * day, 100)), ['old']);
+  assert.deepEqual(ids(expired([b('c', 1, 40), b('a', 3, 40), b('b', 2, 40)], 100 * day, 80)), ['a']);
 });

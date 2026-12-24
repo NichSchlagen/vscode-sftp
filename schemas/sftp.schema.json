@@ -163,6 +163,11 @@
           "default": true,
           "description": "Vor jeder Übertragung prüfen, ob sie auf der Zielseite eine Änderung überschreiben würde, die der anderen Seite fehlt, und dann nachfragen. Gilt für einzelne Dateien, Ordner, Upload bei Speichern, den Watcher und die Syncs in eine Richtung. false schaltet die Prüfung dort ab; der Sync in beide Richtungen zeigt Konflikte immer."
         },
+        "backup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Vor dem Überschreiben oder Löschen auf dem Server die alte Version auf diesen Rechner sichern, 30 Tage lang und höchstens 500 MB. Zurück kommt sie mit \"SFTP: Sicherung wiederherstellen\". Schlägt die Sicherung fehl, wird auf dem Server nichts geändert. false schaltet sie ab."
+        },
         "confirmSync": {
           "type": "boolean",
           "default": false,
