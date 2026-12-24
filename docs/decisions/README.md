@@ -35,6 +35,7 @@ before it gets a commit; see [CONTRIBUTING.md](../../CONTRIBUTING.md). Keep one 
 | **D6** | [Root through `sudo sftp-server`, never through a root login](d06-root-through-sudo-sftp-server.md) |
 | **D7** | [Remote files are edited through a file system provider](d07-remote-files-through-a-file-system-provider.md) |
 | **D8** | [Code in English, every string the user reads in English and German](d08-strings-in-two-languages.md) |
+| **D9** | [On the Marketplace through Trusted Publishing, from the release workflow only](d09-marketplace-through-trusted-publishing.md) |
 
 D1 to D8 were written down after the fact, when the repository took on the shape it has now.
 The decisions themselves are older and the code already followed them; the records say why.
